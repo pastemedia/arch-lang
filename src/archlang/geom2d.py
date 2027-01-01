@@ -83,6 +83,30 @@ class FurnitureGeom:
 
 
 @dataclass
+class ColumnGeom:
+    uid: str
+    name: str
+    origin_mm: tuple[float, float]
+    size_mm: tuple[float, float]
+    height_mm: float
+    material: Optional[str]
+    polygon: Polygon
+
+
+@dataclass
+class BeamGeom:
+    uid: str
+    name: str
+    start_mm: tuple[float, float]
+    end_mm: tuple[float, float]
+    width_mm: float
+    depth_mm: float
+    elevation_mm: float
+    material: Optional[str]
+    footprint: Polygon
+
+
+@dataclass
 class LevelGeom:
     uid: str
     name: str
@@ -92,6 +116,8 @@ class LevelGeom:
     rooms: list[RoomGeom] = field(default_factory=list)
     walls: list[WallGeom] = field(default_factory=list)
     slabs: list[SlabGeom] = field(default_factory=list)
+    columns: list[ColumnGeom] = field(default_factory=list)
+    beams: list[BeamGeom] = field(default_factory=list)
     furniture: list[FurnitureGeom] = field(default_factory=list)
     wall_union_footprint: Optional[Polygon] = None  # Polygon or MultiPolygon
     wall_overlap_area_m2: float = 0.0
@@ -213,6 +239,16 @@ def _build_level(level: ResolvedEntity, diags: DiagnosticBag) -> LevelGeom:
             if sgeom is not None:
                 lgeom.slabs.append(sgeom)
                 all_polys.append(sgeom.polygon)
+        elif child.kind == "column":
+            cgeom = _build_column(child, height_mm, diags)
+            if cgeom is not None:
+                lgeom.columns.append(cgeom)
+                all_polys.append(cgeom.polygon)
+        elif child.kind == "beam":
+            bgeom = _build_beam(child, height_mm, diags)
+            if bgeom is not None:
+                lgeom.beams.append(bgeom)
+                all_polys.append(bgeom.footprint)
         elif child.kind == "furniture":
             fgeom = _build_furniture(child, diags)
             if fgeom is not None:
@@ -307,6 +343,81 @@ def _build_slab(slab: ResolvedEntity, diags: DiagnosticBag) -> Optional[SlabGeom
         material=slab.properties.get("material"),
         polygon=poly,
         area_m2=poly.area / 1_000_000.0,
+    )
+
+
+def _build_column(
+    col: ResolvedEntity, default_height_mm: float, diags: DiagnosticBag
+) -> Optional[ColumnGeom]:
+    origin = col.properties.get("origin")
+    size = col.properties.get("size")
+    if not origin or not size:
+        return None
+    ox, oy = _coord_to_mm(origin)
+    sx, sy = _coord_to_mm(size)
+    if sx <= 0 or sy <= 0:
+        diags.error(
+            "E3101",
+            f"Column '{col.name}' size must be strictly positive",
+            col.property_spans.get("size", col.span),
+            object_id=col.uid,
+        )
+        return None
+    hq = col.properties.get("height")
+    h_mm = hq.to_mm() if isinstance(hq, Quantity) else default_height_mm
+    return ColumnGeom(
+        uid=col.uid,
+        name=col.name,
+        origin_mm=(ox, oy),
+        size_mm=(sx, sy),
+        height_mm=h_mm,
+        material=col.properties.get("material"),
+        polygon=_make_rect_poly(ox, oy, sx, sy),
+    )
+
+
+def _build_beam(
+    beam: ResolvedEntity, default_elev_mm: float, diags: DiagnosticBag
+) -> Optional[BeamGeom]:
+    start_q = beam.properties.get("start")
+    end_q = beam.properties.get("end")
+    wq = beam.properties.get("width")
+    dq = beam.properties.get("depth")
+    if not start_q or not end_q or not isinstance(wq, Quantity) or not isinstance(dq, Quantity):
+        return None
+    s_mm = _coord_to_mm(start_q)
+    e_mm = _coord_to_mm(end_q)
+    w_mm = wq.to_mm()
+    d_mm = dq.to_mm()
+    if w_mm <= 0 or d_mm <= 0:
+        diags.error(
+            "E3101",
+            f"Beam '{beam.name}' width and depth must be positive",
+            beam.span,
+            object_id=beam.uid,
+        )
+        return None
+    fp, length_mm, _, _ = _wall_footprint(s_mm, e_mm, w_mm, "center")
+    if length_mm <= 1e-3:
+        diags.error(
+            "E3101",
+            f"Beam '{beam.name}' has zero length",
+            beam.span,
+            object_id=beam.uid,
+        )
+        return None
+    eq = beam.properties.get("elevation")
+    elev_mm = eq.to_mm() if isinstance(eq, Quantity) else (default_elev_mm - d_mm)
+    return BeamGeom(
+        uid=beam.uid,
+        name=beam.name,
+        start_mm=s_mm,
+        end_mm=e_mm,
+        width_mm=w_mm,
+        depth_mm=d_mm,
+        elevation_mm=elev_mm,
+        material=beam.properties.get("material"),
+        footprint=fp,
     )
 
 

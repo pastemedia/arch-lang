@@ -271,13 +271,22 @@ def compute_quantities(
                 overlap_vol_m3 += slice_vol_m3
                 slice_notes.append(f"{slice_ov_m2:.4f}m2*{dh_m:.3f}m")
 
+                intersecting: list = []
+                for i in range(len(active)):
+                    wi = active[i]
+                    if any(
+                        wi.footprint.intersection(active[j].footprint).area > 1.0
+                        for j in range(len(active))
+                        if i != j
+                    ):
+                        intersecting.append(wi)
                 active_rates: list[Decimal] = []
-                for w in active:
+                for w in intersecting:
                     if w.material and w.material in rates:
                         rv, ru = rates[w.material]
                         if rv is not None and ru == "m3":
                             active_rates.append(rv)
-                if len(active_rates) == len(active) and active_rates:
+                if intersecting and len(active_rates) == len(intersecting):
                     avg_rate = sum(active_rates, Decimal("0")) / Decimal(len(active_rates))
                     overlap_cost_deduction += Decimal(str(slice_vol_m3)) * avg_rate
                     any_deduct_cost = True

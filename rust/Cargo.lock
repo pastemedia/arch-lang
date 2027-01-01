@@ -15,9 +15,6 @@ dependencies = [
 [[package]]
 name = "arch-geom2"
 version = "0.1.0"
-dependencies = [
- "arch-types",
-]
 
 [[package]]
 name = "arch-ir"

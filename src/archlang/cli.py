@@ -574,8 +574,32 @@ def main(argv: list[str] | None = None) -> int:
     p_lsp = sub.add_parser("lsp", help="Start the ArchLang JSON-RPC 2.0 Language Server")
     p_lsp.set_defaults(func=_cmd_lsp)
 
+    p_serve = sub.add_parser("serve", help="Start live-editable local ArchStudio HTTP server")
+    p_serve.add_argument("file")
+    p_serve.add_argument("--host", default="127.0.0.1")
+    p_serve.add_argument("--port", type=int, default=8765)
+    p_serve.set_defaults(func=_cmd_serve)
+
     args = parser.parse_args(argv)
     return int(args.func(args))
+
+
+def _cmd_serve(args: argparse.Namespace) -> int:
+    from .studio_server import create_studio_server
+
+    arch_path = Path(args.file)
+    if not arch_path.is_file():
+        print(f"File not found: {arch_path}", file=sys.stderr)
+        return ExitCode.IO_ERROR
+    srv = create_studio_server(arch_path, host=args.host, port=args.port)
+    print(f"ArchStudio live server running at http://{args.host}:{args.port} (editing {arch_path})")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()
+    return ExitCode.SUCCESS
 
 
 if __name__ == "__main__":

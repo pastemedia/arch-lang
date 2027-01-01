@@ -145,6 +145,47 @@ def export_project_ifc(pgeom: ProjectGeom) -> str:
             )
             contained.append(s_id)
 
+        # Columns -> IFCCOLUMN
+        for c in lvl.columns:
+            cx = c.origin_mm[0] + c.size_mm[0] / 2.0
+            cy = c.origin_mm[1] + c.size_mm[1] / 2.0
+            c_pt = sb.add(f"IFCCARTESIANPOINT(({cx:.3f},{cy:.3f},0.))")
+            c_ax = sb.add(f"IFCAXIS2PLACEMENT3D(#{c_pt},#{dir_z},#{dir_x})")
+            c_place = sb.add(f"IFCLOCALPLACEMENT(#{storey_place},#{c_ax})")
+            c_prof = sb.add(
+                f"IFCRECTANGLEPROFILEDEF(.AREA.,$,$,{c.size_mm[0]:.3f},{c.size_mm[1]:.3f})"
+            )
+            c_solid = sb.add(f"IFCEXTRUDEDAREASOLID(#{c_prof},#{wcs},#{dir_z},{c.height_mm:.3f})")
+            c_srep = sb.add(f"IFCSHAPEREPRESENTATION(#{body_subctx},'Body','SweptSolid',(#{c_solid}))")
+            c_prep = sb.add(f"IFCPRODUCTDEFINITIONSHAPE($,$,(#{c_srep}))")
+            c_id = sb.add(
+                f"IFCCOLUMN('{uuid_to_ifc_guid(c.uid)}',$,'{_esc(c.name)}',$,$,#{c_place},#{c_prep},$,.COLUMN.)"
+            )
+            contained.append(c_id)
+
+        # Beams -> IFCBEAM
+        for b in lvl.beams:
+            bdx = b.end_mm[0] - b.start_mm[0]
+            bdy = b.end_mm[1] - b.start_mm[1]
+            blen = math.hypot(bdx, bdy)
+            if blen <= 1e-6:
+                continue
+            bux, buy = bdx / blen, bdy / blen
+            b_pt = sb.add(f"IFCCARTESIANPOINT(({b.start_mm[0]:.3f},{b.start_mm[1]:.3f},{b.elevation_mm:.3f}))")
+            b_dir = sb.add(f"IFCDIRECTION(({bux:.6f},{buy:.6f},0.))")
+            b_ax = sb.add(f"IFCAXIS2PLACEMENT3D(#{b_pt},#{dir_z},#{b_dir})")
+            b_place = sb.add(f"IFCLOCALPLACEMENT(#{storey_place},#{b_ax})")
+            bp_pt = sb.add(f"IFCCARTESIANPOINT(({blen / 2.0:.3f},0.))")
+            bp_ax = sb.add(f"IFCAXIS2PLACEMENT2D(#{bp_pt},$)")
+            b_prof = sb.add(f"IFCRECTANGLEPROFILEDEF(.AREA.,$,#{bp_ax},{blen:.3f},{b.width_mm:.3f})")
+            b_solid = sb.add(f"IFCEXTRUDEDAREASOLID(#{b_prof},#{wcs},#{dir_z},{b.depth_mm:.3f})")
+            b_srep = sb.add(f"IFCSHAPEREPRESENTATION(#{body_subctx},'Body','SweptSolid',(#{b_solid}))")
+            b_prep = sb.add(f"IFCPRODUCTDEFINITIONSHAPE($,$,(#{b_srep}))")
+            b_id = sb.add(
+                f"IFCBEAM('{uuid_to_ifc_guid(b.uid)}',$,'{_esc(b.name)}',$,$,#{b_place},#{b_prep},$,.BEAM.)"
+            )
+            contained.append(b_id)
+
         # Walls -> IFCWALLSTANDARDCASE + hosted openings/doors/windows
         for w in lvl.walls:
             dx = w.end_mm[0] - w.start_mm[0]

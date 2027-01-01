@@ -315,15 +315,19 @@ class SemanticAnalyzer:
                 imp.span,
             )
             return
-        self._active_imports = seen | {str(imp_path)}
-        imp_src = imp_path.read_text(encoding="utf-8")
-        imp_doc = parse_source(imp_src, str(imp_path), self.diags)
-        for decl in imp_doc.declarations:
-            if isinstance(decl, ConstDecl):
-                val = self._eval_expr(decl.value, self.root_scope)
-                self.root_scope.constants[f"{imp.alias}_{decl.name}"] = val
-            elif isinstance(decl, EntityDecl):
-                self._register_entity(decl, self.root_scope, parent_uid=None, prefix=imp.alias)
+        prev_seen = getattr(self, "_active_imports", set())
+        self._active_imports = prev_seen | {str(imp_path)}
+        try:
+            imp_src = imp_path.read_text(encoding="utf-8")
+            imp_doc = parse_source(imp_src, str(imp_path), self.diags)
+            for decl in imp_doc.declarations:
+                if isinstance(decl, ConstDecl):
+                    val = self._eval_expr(decl.value, self.root_scope)
+                    self.root_scope.constants[f"{imp.alias}_{decl.name}"] = val
+                elif isinstance(decl, EntityDecl):
+                    self._register_entity(decl, self.root_scope, parent_uid=None, prefix=imp.alias)
+        finally:
+            self._active_imports = prev_seen
 
     def _resolve_deferred_refs(self) -> None:
         for ent, key, ref, span in self._deferred_refs:

@@ -252,6 +252,22 @@ def export_level_svg(
     )
     lvl_title = level.label.title()
     suffix = "Plan" if "floor" in lvl_title.lower() else "Floor Plan"
+    # Structural columns and beams
+    for c in level.columns:
+        coords = list(c.polygon.exterior.coords)
+        if len(coords) >= 3:
+            pts = " ".join(f"{tx(x):.2f},{ty(y):.2f}" for x, y in coords[:-1])
+            lines.append(
+                f'    <polygon points="{pts}" fill="#334155" stroke="#0f172a" stroke-width="0.35"/>'
+            )
+    for b in level.beams:
+        coords = list(b.footprint.exterior.coords)
+        if len(coords) >= 3:
+            pts = " ".join(f"{tx(x):.2f},{ty(y):.2f}" for x, y in coords[:-1])
+            lines.append(
+                f'    <polygon points="{pts}" fill="none" stroke="#64748b" stroke-width="0.25" stroke-dasharray="1.5,1"/>'
+            )
+
     heading = title or f"{pgeom.project_label} — {lvl_title} {suffix}"
     lines.append(
         f'    <text x="8" y="{tb_y + 7.0:.2f}" class="tb-title">{html.escape(heading)}</text>'

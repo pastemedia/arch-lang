@@ -228,14 +228,14 @@ project imphal_residence {
     // Conceptual furniture placeholders
     furniture sofa_set {
       asset: "sofa_3seat";
-      origin: (500mm, 1400mm);
+      origin: (300mm, 1400mm);
       size: (2200mm, 900mm);
       height: 850mm;
     }
 
     furniture dining_table {
       asset: "dining_6seat";
-      origin: (3200mm, 2200mm);
+      origin: (3300mm, 2400mm);
       size: (1800mm, 950mm);
       height: 750mm;
     }

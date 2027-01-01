@@ -44,6 +44,7 @@ class SolveResult:
     unmet_preferences: list[str] = field(default_factory=list)
     assumptions: list[str] = field(default_factory=list)
     conflicts: list[str] = field(default_factory=list)
+    is_connected: bool = True
     materialized_source: Optional[str] = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -53,6 +54,7 @@ class SolveResult:
             "grid_step_mm": self.grid_step_mm,
             "max_time_ms": self.max_time_ms,
             "objective_score": self.objective_score,
+            "is_connected": self.is_connected,
             "rooms": [
                 {
                     "name": r.name,
@@ -423,6 +425,7 @@ def solve_layout(
             )
         )
 
+    is_conn = _rooms_connected(solved_rooms, min_contact_mm=750)
     materialized = _materialize_solved_arch(
         project_ent, level_ent, solved_rooms, adjacencies_req, seed, status_str
     )
@@ -435,8 +438,34 @@ def solve_layout(
         rooms=solved_rooms,
         adjacencies_satisfied=adjacencies_req,
         assumptions=assumptions,
+        is_connected=is_conn,
         materialized_source=materialized,
     )
+
+
+def _rooms_connected(rooms: list[SolvedRoom], min_contact_mm: int = 750) -> bool:
+    """BFS check verifying all rooms form one reachable component via shared edges >= min_contact_mm."""
+    if len(rooms) <= 1:
+        return True
+
+    def shares_edge(a: SolvedRoom, b: SolvedRoom) -> bool:
+        ax0, ay0, ax1, ay1 = a.x_mm, a.y_mm, a.x_mm + a.w_mm, a.y_mm + a.h_mm
+        bx0, by0, bx1, by1 = b.x_mm, b.y_mm, b.x_mm + b.w_mm, b.y_mm + b.h_mm
+        if ax1 == bx0 or bx1 == ax0:
+            return min(ay1, by1) - max(ay0, by0) >= min_contact_mm
+        if ay1 == by0 or by1 == ay0:
+            return min(ax1, bx1) - max(ax0, bx0) >= min_contact_mm
+        return False
+
+    visited = {0}
+    queue = [0]
+    while queue:
+        cur = queue.pop(0)
+        for nxt in range(len(rooms)):
+            if nxt not in visited and shares_edge(rooms[cur], rooms[nxt]):
+                visited.add(nxt)
+                queue.append(nxt)
+    return len(visited) == len(rooms)
 
 
 def _materialize_solved_arch(
