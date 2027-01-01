@@ -14,6 +14,8 @@ from .export_dxf import export_level_dxf
 from .export_elevation import export_elevation_svg
 from .export_glb import export_project_glb
 from .export_ifc import export_project_ifc
+from .export_pdf import export_level_pdf
+from .export_section import export_section_svg
 from .export_svg import export_level_svg
 from .formatter import format_document
 from .geom2d import build_geometry
@@ -205,11 +207,15 @@ def _cmd_compile(args: argparse.Namespace) -> int:
             svg_path.write_text(export_level_svg(pgeom, lvl), encoding="utf-8")
             dxf_path = out_dir / f"{lvl.name}_plan.dxf"
             dxf_path.write_text(export_level_dxf(pgeom, lvl), encoding="utf-8")
-            outputs.extend([str(svg_path), str(dxf_path)])
+            pdf_path = out_dir / f"{lvl.name}_plan.pdf"
+            pdf_path.write_bytes(export_level_pdf(pgeom, lvl))
+            outputs.extend([str(svg_path), str(dxf_path), str(pdf_path)])
 
         elev_path = out_dir / "south_elevation.svg"
         elev_path.write_text(export_elevation_svg(pgeom, direction="south"), encoding="utf-8")
-        outputs.append(str(elev_path))
+        sec_path = out_dir / "section.svg"
+        sec_path.write_text(export_section_svg(pgeom, axis="y"), encoding="utf-8")
+        outputs.extend([str(elev_path), str(sec_path)])
 
         glb_path = out_dir / f"{pgeom.project_name}.glb"
         glb_path.write_bytes(export_project_glb(pgeom))

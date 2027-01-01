@@ -1,0 +1,10 @@
+[package]
+name = "arch-sema"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+arch-types = { path = "../arch-types" }
+arch-syntax = { path = "../arch-syntax" }
+arch-geom2 = { path = "../arch-geom2" }

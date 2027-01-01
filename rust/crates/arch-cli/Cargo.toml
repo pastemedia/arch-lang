@@ -1,0 +1,15 @@
+[package]
+name = "arch-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "arch-rs"
+path = "src/main.rs"
+
+[dependencies]
+arch-types = { path = "../arch-types" }
+arch-syntax = { path = "../arch-syntax" }
+arch-sema = { path = "../arch-sema" }
+arch-ir = { path = "../arch-ir" }

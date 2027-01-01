@@ -1,0 +1,33 @@
+{
+  "parse_check_1000_elements": {
+    "p50_ms": 361.02,
+    "p95_ms": 390.19,
+    "runs": 5,
+    "target_p95_ms": 1000
+  },
+  "small_home_plan_svg": {
+    "p50_ms": 14.95,
+    "p95_ms": 15.93,
+    "runs": 5,
+    "target_p95_ms": 3000
+  },
+  "single_property_patch": {
+    "p50_ms": 4.15,
+    "p95_ms": 4.57,
+    "runs": 5,
+    "target_p95_ms": 300
+  },
+  "small_home_glb": {
+    "p50_ms": 14.59,
+    "p95_ms": 37.2,
+    "runs": 5,
+    "target_p95_ms": 10000
+  },
+  "solve_8_rooms": {
+    "status": "OPTIMAL",
+    "elapsed_ms": 64.13,
+    "budget_ms": 2000
+  },
+  "peak_rss_mb": 106.8,
+  "target_peak_rss_mb": 1024
+}

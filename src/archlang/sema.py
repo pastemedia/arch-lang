@@ -265,11 +265,7 @@ class SemanticAnalyzer:
                 if ent is not None:
                     roots.append(ent)
             elif type(decl).__name__ == "ImportDecl":
-                self.diags.warning(
-                    "W1004",
-                    f"Import '{decl.path}' as '{decl.alias}' is not yet resolved by the compiler",
-                    decl.span,
-                )
+                self._resolve_import(decl)
 
         for decl in self.doc.declarations:
             if isinstance(decl, ConstDecl):
@@ -290,6 +286,44 @@ class SemanticAnalyzer:
             constants=dict(self.root_scope.constants),
             document=self.doc,
         )
+
+    def _resolve_import(self, imp: Any) -> None:
+        from pathlib import Path
+        from .parser import parse_source
+
+        base_dir = Path(self.doc.filename).resolve().parent
+        imp_path = (base_dir / imp.path).resolve()
+        if not imp_path.is_relative_to(base_dir):
+            self.diags.error(
+                "E1004",
+                f"Import path '{imp.path}' escapes project directory",
+                imp.span,
+            )
+            return
+        if not imp_path.is_file():
+            self.diags.error(
+                "E1004",
+                f"Imported file '{imp.path}' not found",
+                imp.span,
+            )
+            return
+        seen = getattr(self, "_active_imports", set())
+        if str(imp_path) in seen:
+            self.diags.error(
+                "E1005",
+                f"Cyclic import detected for '{imp.path}'",
+                imp.span,
+            )
+            return
+        self._active_imports = seen | {str(imp_path)}
+        imp_src = imp_path.read_text(encoding="utf-8")
+        imp_doc = parse_source(imp_src, str(imp_path), self.diags)
+        for decl in imp_doc.declarations:
+            if isinstance(decl, ConstDecl):
+                val = self._eval_expr(decl.value, self.root_scope)
+                self.root_scope.constants[f"{imp.alias}_{decl.name}"] = val
+            elif isinstance(decl, EntityDecl):
+                self._register_entity(decl, self.root_scope, parent_uid=None, prefix=imp.alias)
 
     def _resolve_deferred_refs(self) -> None:
         for ent, key, ref, span in self._deferred_refs:

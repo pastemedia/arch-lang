@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  python:
+    name: Python tests & validators (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install package
+        run: python -m pip install -e .
+      - name: Run conformance, regression, and validator suites
+        run: python -m unittest discover -s tests -v
+      - name: Run benchmark harness (smoke)
+        run: python benchmarks/run_benchmarks.py
+
+  rust:
+    name: Native Rust compiler workspace (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run Rust workspace tests
+        run: cargo test --workspace
+      - name: Build release binary
+        run: cargo build --release --bin arch-rs
+      - name: Smoke check examples with arch-rs
+        shell: bash
+        run: |
+          ./target/release/arch-rs check ../examples/imphal_residence.arch
+          ./target/release/arch-rs check ../examples/two_storey_villa.arch
