@@ -11,10 +11,46 @@ Measures p50/p95 timings and peak RSS on:
 from __future__ import annotations
 
 import json
-import resource
 import statistics
+import sys
 import time
 from pathlib import Path
+
+try:
+    import resource  # Unix-only
+except ImportError:
+    resource = None  # type: ignore[assignment]
+
+
+def _get_peak_rss_mb() -> float | None:
+    if resource is not None:
+        raw = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        # macOS reports bytes; Linux reports kilobytes
+        return round(raw / (1024.0 * 1024.0) if sys.platform == "darwin" else raw / 1024.0, 2)
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        class PROCESS_MEMORY_COUNTERS(ctypes.Structure):
+            _fields_ = [
+                ("cb", wintypes.DWORD),
+                ("PageFaultCount", wintypes.DWORD),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t),
+            ]
+
+        counters = PROCESS_MEMORY_COUNTERS()
+        counters.cb = ctypes.sizeof(counters)
+        handle = ctypes.windll.kernel32.GetCurrentProcess()
+        if ctypes.windll.psapi.GetProcessMemoryInfo(handle, ctypes.byref(counters), counters.cb):
+            return round(counters.PeakWorkingSetSize / (1024.0 * 1024.0), 2)
+    return None
 
 from archlang.diagnostics import DiagnosticBag
 from archlang.export_glb import export_project_glb
@@ -141,7 +177,7 @@ def main() -> None:
     s8 = solve_layout(m8, DiagnosticBag(), seed_override=42, timeout_ms_override=2000)
     solve_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
-    peak_mb = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0, 2)
+    peak_mb = _get_peak_rss_mb()
 
     results = {
         "parse_check_1000_elements": {**_bench(run_1000, 5), "target_p95_ms": 1000},
