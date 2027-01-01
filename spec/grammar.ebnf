@@ -1,0 +1,34 @@
+(* ArchLang Canonical Grammar — Draft v0.1 *)
+
+document    = version, { declaration } ;
+version     = "@version", versionnum, ";" ;
+declaration = import | constant | entity ;
+import      = "import", string, "as", identifier, ";" ;
+constant    = "let", identifier, "=", expression, ";" ;
+entity      = identifier, identifier, "{", { member }, "}" ;
+member      = property | entity | constant | constraint ;
+property    = identifier, ":", expression, ";" ;
+constraint  = ("require" | "prefer"), expression,
+              [ "weight", number ], ";" ;
+expression  = equality ;
+equality    = comparison, { ("==" | "!="), comparison } ;
+comparison  = sum, { ("<" | "<=" | ">" | ">="), sum } ;
+sum         = product, { ("+" | "-"), product } ;
+product     = unary, { ("*" | "/"), unary } ;
+unary       = [ "-" | "!" ], primary ;
+primary     = quantity | number | string | reference | boolean
+            | identifier | call | tuple | list | "(", expression, ")" ;
+call        = identifier, "(", [ expression,
+              { ",", expression } ], ")" ;
+tuple       = "(", expression, ",", expression,
+              { ",", expression }, ")" ;
+list        = "[", [ expression, { ",", expression } ], "]" ;
+reference   = "@", identifier, { ".", identifier } ;
+quantity    = number, unit ;
+unit        = "mm" | "cm" | "m" | "in" | "ft"
+            | "mm2" | "m2" | "ft2" | "m3" | "deg" | "rad"
+            | "kg" | "K" | "INR" | "%" ;
+boolean     = "true" | "false" ;
+versionnum  = digits, ".", digits, [ ".", digits ] ;
+number      = digits, [ ".", digits ] ;
+identifier  = letter, { letter | digit | "_" } ;

@@ -1,0 +1,276 @@
+@version 0.1;
+
+// Complete enclosed single-storey 2BHK residence fixture (10.0m x 8.5m = 85.0 m2)
+project imphal_residence {
+  label: "Imphal Residence (2BHK)";
+  units: mm;
+
+  let ext_t = 230mm;
+  let int_t = 115mm;
+  let wall_h = 3000mm;
+
+  material brick_ext {
+    name: "First-Class Clay Brick (230mm)";
+    unit_rate: 6800 INR;
+    rate_unit: m3;
+  }
+
+  material brick_int {
+    name: "Partition Brick Masonry (115mm)";
+    unit_rate: 6200 INR;
+    rate_unit: m3;
+  }
+
+  material vitrified_tile {
+    name: "Vitrified Floor Tile";
+    unit_rate: 1250 INR;
+    rate_unit: m2;
+  }
+
+  site plot_01 {
+    boundary: [(0m, 0m), (14m, 0m), (14m, 12m), (0m, 12m)];
+    north_angle: 0deg;
+  }
+
+  level ground {
+    label: "Ground Floor";
+    elevation: 0mm;
+    height: wall_h;
+
+    room living {
+      label: "Living & Dining";
+      origin: (0mm, 0mm);
+      size: (5500mm, 4500mm);
+      use: living;
+      finish: "vitrified_tile";
+    }
+
+    room bedroom1 {
+      label: "Master Bedroom";
+      origin: (5500mm, 0mm);
+      size: (4500mm, 4500mm);
+      use: bedroom;
+      finish: "vitrified_tile";
+    }
+
+    room kitchen {
+      label: "Kitchen";
+      origin: (0mm, 4500mm);
+      size: (3500mm, 4000mm);
+      use: kitchen;
+      finish: "vitrified_tile";
+    }
+
+    room bathroom {
+      label: "Bath & Utility";
+      origin: (3500mm, 4500mm);
+      size: (2000mm, 4000mm);
+      use: bathroom;
+      finish: "anti_skid_ceramic";
+    }
+
+    room bedroom2 {
+      label: "Bedroom 2";
+      origin: (5500mm, 4500mm);
+      size: (4500mm, 4000mm);
+      use: bedroom;
+      finish: "vitrified_tile";
+    }
+
+    // Exterior perimeter walls
+    wall W_south {
+      start: (0mm, 0mm);
+      end: (10000mm, 0mm);
+      thickness: ext_t;
+      height: wall_h;
+      material: "brick_ext";
+
+      door D_main {
+        offset: 1200mm;
+        width: 1050mm;
+        height: 2100mm;
+        swing: in_left;
+      }
+      window X_liv_s {
+        offset: 3000mm;
+        width: 1800mm;
+        height: 1200mm;
+        sill: 900mm;
+      }
+      window X_b1_s {
+        offset: 6800mm;
+        width: 1800mm;
+        height: 1200mm;
+        sill: 900mm;
+      }
+    }
+
+    wall W_east {
+      start: (10000mm, 0mm);
+      end: (10000mm, 8500mm);
+      thickness: ext_t;
+      height: wall_h;
+      material: "brick_ext";
+
+      window X_b1_e {
+        offset: 1500mm;
+        width: 1500mm;
+        height: 1200mm;
+        sill: 900mm;
+      }
+      window X_b2_e {
+        offset: 5800mm;
+        width: 1500mm;
+        height: 1200mm;
+        sill: 900mm;
+      }
+    }
+
+    wall W_north {
+      start: (10000mm, 8500mm);
+      end: (0mm, 8500mm);
+      thickness: ext_t;
+      height: wall_h;
+      material: "brick_ext";
+
+      window X_b2_n {
+        offset: 1500mm;
+        width: 1500mm;
+        height: 1200mm;
+        sill: 900mm;
+      }
+      window X_bath_n {
+        offset: 5000mm;
+        width: 900mm;
+        height: 600mm;
+        sill: 1800mm;
+      }
+      window X_kit_n {
+        offset: 7200mm;
+        width: 1500mm;
+        height: 1200mm;
+        sill: 1000mm;
+      }
+    }
+
+    wall W_west {
+      start: (0mm, 8500mm);
+      end: (0mm, 0mm);
+      thickness: ext_t;
+      height: wall_h;
+      material: "brick_ext";
+
+      door D_util {
+        offset: 1500mm;
+        width: 900mm;
+        height: 2100mm;
+        swing: out_left;
+      }
+      window X_liv_w {
+        offset: 5500mm;
+        width: 1800mm;
+        height: 1200mm;
+        sill: 900mm;
+      }
+    }
+
+    // Interior partition walls
+    wall W_mid_h {
+      start: (0mm, 4500mm);
+      end: (10000mm, 4500mm);
+      thickness: int_t;
+      height: wall_h;
+      material: "brick_int";
+
+      door D_kit {
+        offset: 1800mm;
+        width: 900mm;
+        height: 2100mm;
+        swing: in_left;
+      }
+      door D_bath {
+        offset: 4000mm;
+        width: 800mm;
+        height: 2100mm;
+        swing: in_left;
+      }
+    }
+
+    wall W_mid_v {
+      start: (5500mm, 0mm);
+      end: (5500mm, 8500mm);
+      thickness: int_t;
+      height: wall_h;
+      material: "brick_int";
+
+      door D_b1 {
+        offset: 3200mm;
+        width: 900mm;
+        height: 2100mm;
+        swing: out_left;
+      }
+      door D_b2 {
+        offset: 4800mm;
+        width: 900mm;
+        height: 2100mm;
+        swing: out_left;
+      }
+    }
+
+    wall W_kit_bath {
+      start: (3500mm, 4500mm);
+      end: (3500mm, 8500mm);
+      thickness: int_t;
+      height: wall_h;
+      material: "brick_int";
+    }
+
+    // Conceptual furniture placeholders
+    furniture sofa_set {
+      asset: "sofa_3seat";
+      origin: (500mm, 1400mm);
+      size: (2200mm, 900mm);
+      height: 850mm;
+    }
+
+    furniture dining_table {
+      asset: "dining_6seat";
+      origin: (3200mm, 2200mm);
+      size: (1800mm, 950mm);
+      height: 750mm;
+    }
+
+    furniture bed_master {
+      asset: "queen_bed";
+      origin: (7400mm, 1000mm);
+      size: (1800mm, 2100mm);
+      height: 550mm;
+    }
+
+    furniture bed_two {
+      asset: "double_bed";
+      origin: (7500mm, 5700mm);
+      size: (1600mm, 2000mm);
+      height: 550mm;
+    }
+
+    furniture kitchen_counter {
+      asset: "counter_l";
+      origin: (200mm, 7700mm);
+      size: (3100mm, 650mm);
+      height: 850mm;
+    }
+  }
+
+  view ground_plan {
+    kind: plan;
+    level: @ground;
+    scale: ratio(1, 100);
+  }
+
+  export plan_svg {
+    view: @ground_plan;
+    format: svg;
+    path: "out/ground_plan.svg";
+  }
+}

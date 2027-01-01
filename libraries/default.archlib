@@ -1,0 +1,67 @@
+{
+  "schema": "archlib/0.3",
+  "name": "ArchLang Default Residential Library",
+  "version": "0.3.0",
+  "components": [
+    {
+      "id": "sofa_3seat",
+      "name": "3-Seater Living Sofa",
+      "category": "furniture",
+      "default_size_mm": [2200, 900, 850],
+      "clearance_mm": 600,
+      "unit_rate_inr": 32000,
+      "license": "CC0-1.0",
+      "provenance": "ArchLang Conceptual Residential Catalogue v0.3"
+    },
+    {
+      "id": "dining_6seat",
+      "name": "6-Seater Dining Table",
+      "category": "furniture",
+      "default_size_mm": [1800, 950, 750],
+      "clearance_mm": 750,
+      "unit_rate_inr": 28000,
+      "license": "CC0-1.0",
+      "provenance": "ArchLang Conceptual Residential Catalogue v0.3"
+    },
+    {
+      "id": "queen_bed",
+      "name": "Queen Bed (1800x2100)",
+      "category": "furniture",
+      "default_size_mm": [1800, 2100, 550],
+      "clearance_mm": 600,
+      "unit_rate_inr": 35000,
+      "license": "CC0-1.0",
+      "provenance": "ArchLang Conceptual Residential Catalogue v0.3"
+    },
+    {
+      "id": "double_bed",
+      "name": "Double Bed (1600x2000)",
+      "category": "furniture",
+      "default_size_mm": [1600, 2000, 550],
+      "clearance_mm": 600,
+      "unit_rate_inr": 29000,
+      "license": "CC0-1.0",
+      "provenance": "ArchLang Conceptual Residential Catalogue v0.3"
+    },
+    {
+      "id": "counter_l",
+      "name": "Kitchen Counter Module",
+      "category": "joinery",
+      "default_size_mm": [3100, 650, 850],
+      "clearance_mm": 900,
+      "unit_rate_inr": 45000,
+      "license": "CC0-1.0",
+      "provenance": "ArchLang Conceptual Residential Catalogue v0.3"
+    },
+    {
+      "id": "wc_standard",
+      "name": "Floor-Mounted WC Fixture",
+      "category": "sanitary",
+      "default_size_mm": [400, 680, 780],
+      "clearance_mm": 600,
+      "unit_rate_inr": 8500,
+      "license": "CC0-1.0",
+      "provenance": "ArchLang Conceptual Residential Catalogue v0.3"
+    }
+  ]
+}

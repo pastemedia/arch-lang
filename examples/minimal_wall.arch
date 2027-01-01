@@ -1,0 +1,48 @@
+@version 0.1;
+
+// Analytical verification fixture matching Master Plan §3.1 & §7.2:
+// Wall 6m x 3m x 0.23m = 4.14 m3 gross
+// Door 0.9m x 2.1m x 0.23m = 0.4347 m3 opening -> 3.7053 m3 net
+project analytical_wall {
+  label: "Analytical Wall Fixture";
+  units: mm;
+
+  material brick_masonry {
+    name: "Clay Brick Masonry";
+    unit_rate: 6500 INR;
+    rate_unit: m3;
+  }
+
+  level ground {
+    elevation: 0mm;
+    height: 3000mm;
+
+    room living {
+      label: "Living Room";
+      origin: (0mm, 0mm);
+      size: (6000mm, 4000mm);
+      use: living;
+      finish: "oak";
+    }
+
+    wall W01 {
+      start: (0mm, 0mm);
+      end: (6000mm, 0mm);
+      thickness: 230mm;
+      height: 3000mm;
+      material: "brick_masonry";
+      door D01 {
+        offset: 1200mm;
+        width: 900mm;
+        height: 2100mm;
+        swing: in_left;
+      }
+    }
+  }
+
+  view ground_plan {
+    kind: plan;
+    level: @ground;
+    scale: ratio(1, 100);
+  }
+}

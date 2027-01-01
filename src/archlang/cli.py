@@ -1,0 +1,576 @@
+"""Command-line interface for ArchLang (`arch`, Spec §10)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import __version__
+from .cost import compute_quantities
+from .diagnostics import DiagnosticBag, ExitCode
+from .export_dxf import export_level_dxf
+from .export_elevation import export_elevation_svg
+from .export_glb import export_project_glb
+from .export_ifc import export_project_ifc
+from .export_svg import export_level_svg
+from .formatter import format_document
+from .geom2d import build_geometry
+from .ir import build_ir, ir_to_canonical_json
+from .library import ComponentLibrary, validate_library_and_clearances
+from .lsp import ArchLanguageServer
+from .parser import parse_source
+from .patch import preview_patch
+from .pkg import PackageSecurityError, pack_project, validate_and_unpack_pkg
+from .rules import evaluate_rule_pack
+from .sema import SemanticAnalyzer
+from .spatial import solve_layout
+from .studio import export_studio_html
+from .units import Ratio, RefValue
+
+INIT_TEMPLATE = """@version 0.1;
+
+project {name} {{
+  label: "{label}";
+  units: mm;
+
+  material brick_wall {{
+    name: "Clay Brick Masonry";
+    unit_rate: 6500 INR;
+    rate_unit: m3;
+  }}
+
+  level ground {{
+    elevation: 0mm;
+    height: 3000mm;
+
+    room living {{
+      label: "Living Room";
+      origin: (0mm, 0mm);
+      size: (6000mm, 4000mm);
+      use: living;
+      finish: "oak";
+    }}
+
+    wall W_south {{
+      start: (0mm, 0mm);
+      end: (6000mm, 0mm);
+      thickness: 230mm;
+      height: 3000mm;
+      material: "brick_wall";
+      door D01 {{
+        offset: 1200mm;
+        width: 900mm;
+        height: 2100mm;
+        swing: in_left;
+      }}
+      window X01 {{
+        offset: 3400mm;
+        width: 1500mm;
+        height: 1200mm;
+        sill: 900mm;
+      }}
+    }}
+    wall W_east {{
+      start: (6000mm, 0mm);
+      end: (6000mm, 4000mm);
+      thickness: 230mm;
+      height: 3000mm;
+      material: "brick_wall";
+    }}
+    wall W_north {{
+      start: (6000mm, 4000mm);
+      end: (0mm, 4000mm);
+      thickness: 230mm;
+      height: 3000mm;
+      material: "brick_wall";
+    }}
+    wall W_west {{
+      start: (0mm, 4000mm);
+      end: (0mm, 0mm);
+      thickness: 230mm;
+      height: 3000mm;
+      material: "brick_wall";
+    }}
+  }}
+
+  view ground_plan {{
+    kind: plan;
+    level: @ground;
+    scale: ratio(1, 100);
+  }}
+
+  export plan_svg {{
+    view: @ground_plan;
+    format: svg;
+    path: "out/ground.svg";
+  }}
+}}
+"""
+
+
+def _compile_file(path: Path):
+    diags = DiagnosticBag()
+    try:
+        src = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        print(f"I/O error reading {path}: {exc}", file=sys.stderr)
+        sys.exit(ExitCode.IO_ERROR)
+    doc = parse_source(src, str(path), diags)
+    model = SemanticAnalyzer(doc, diags).analyze()
+    pgeoms = build_geometry(model, diags)
+    ir = build_ir(model)
+    return src, doc, model, pgeoms, ir, diags
+
+
+def _print_diags(diags: DiagnosticBag, as_json: bool) -> None:
+    if as_json:
+        print(json.dumps({"diagnostics": diags.to_list()}, indent=2))
+    else:
+        for d in diags.items:
+            print(d.format_human(), file=sys.stderr)
+
+
+def _cmd_init(args: argparse.Namespace) -> int:
+    proj_dir = Path(args.name)
+    try:
+        proj_dir.mkdir(parents=True, exist_ok=True)
+        main_file = proj_dir / "main.arch"
+        if not main_file.exists():
+            label = args.name.replace("_", " ").replace("-", " ").title()
+            ident = args.name.replace("-", "_")
+            main_file.write_text(
+                INIT_TEMPLATE.format(name=ident, label=label), encoding="utf-8"
+            )
+    except OSError as exc:
+        print(f"I/O error: {exc}", file=sys.stderr)
+        return ExitCode.IO_ERROR
+    print(f"Initialized ArchLang project at {proj_dir / 'main.arch'}")
+    return ExitCode.SUCCESS
+
+
+def _cmd_check(args: argparse.Namespace) -> int:
+    _, _, _, pgeoms, ir, diags = _compile_file(Path(args.file))
+    if pgeoms:
+        lib = ComponentLibrary.load()
+        validate_library_and_clearances(pgeoms[0], lib, diags)
+    if args.json:
+        out = {
+            "ok": not diags.has_errors(),
+            "revision_id": ir["revision_id"],
+            "semantic_hash": ir["semantic_hash"],
+            "diagnostics": diags.to_list(),
+        }
+        print(json.dumps(out, indent=2))
+    else:
+        _print_diags(diags, as_json=False)
+        if not diags.has_errors():
+            print(f"OK ({ir['revision_id']}, sha256={ir['semantic_hash'][:16]}...)")
+    return diags.exit_code()
+
+
+def _cmd_compile(args: argparse.Namespace) -> int:
+    src, _, model, pgeoms, ir, diags = _compile_file(Path(args.file))
+    if diags.blocks_export():
+        _print_diags(diags, as_json=args.json)
+        return diags.exit_code()
+
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    ir_path = out_dir / "model.archir"
+    ir_path.write_text(ir_to_canonical_json(ir), encoding="utf-8")
+    outputs: list[str] = [str(ir_path)]
+
+    if pgeoms:
+        pgeom = pgeoms[0]
+        lib = ComponentLibrary.load()
+        validate_library_and_clearances(pgeom, lib, diags)
+
+        qrep = compute_quantities(model, pgeom, diags)
+        boq_csv = out_dir / "boq.csv"
+        boq_csv.write_text(qrep.to_csv(), encoding="utf-8")
+        boq_json = out_dir / "quantities.json"
+        boq_json.write_text(json.dumps(qrep.to_dict(), indent=2) + "\n", encoding="utf-8")
+        outputs.extend([str(boq_csv), str(boq_json)])
+
+        rrep = evaluate_rule_pack(pgeom)
+        rules_json = out_dir / "rules_report.json"
+        rules_json.write_text(json.dumps(rrep.to_dict(), indent=2) + "\n", encoding="utf-8")
+        outputs.append(str(rules_json))
+
+        for lvl in pgeom.levels:
+            svg_path = out_dir / f"{lvl.name}_plan.svg"
+            svg_path.write_text(export_level_svg(pgeom, lvl), encoding="utf-8")
+            dxf_path = out_dir / f"{lvl.name}_plan.dxf"
+            dxf_path.write_text(export_level_dxf(pgeom, lvl), encoding="utf-8")
+            outputs.extend([str(svg_path), str(dxf_path)])
+
+        elev_path = out_dir / "south_elevation.svg"
+        elev_path.write_text(export_elevation_svg(pgeom, direction="south"), encoding="utf-8")
+        outputs.append(str(elev_path))
+
+        glb_path = out_dir / f"{pgeom.project_name}.glb"
+        glb_path.write_bytes(export_project_glb(pgeom))
+        outputs.append(str(glb_path))
+
+        ifc_path = out_dir / f"{pgeom.project_name}.ifc"
+        ifc_path.write_text(export_project_ifc(pgeom), encoding="utf-8")
+        outputs.append(str(ifc_path))
+
+        studio_path = out_dir / "studio.html"
+        studio_path.write_text(
+            export_studio_html(pgeom, ir, qrep, rrep, diags, src), encoding="utf-8"
+        )
+        outputs.append(str(studio_path))
+
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "revision_id": ir["revision_id"],
+                    "semantic_hash": ir["semantic_hash"],
+                    "outputs": outputs,
+                    "diagnostics": diags.to_list(),
+                },
+                indent=2,
+            )
+        )
+    else:
+        _print_diags(diags, as_json=False)
+        print(f"Compiled {args.file} -> {out_dir} ({len(outputs)} artifacts, {ir['revision_id']})")
+    return ExitCode.SUCCESS
+
+
+def _cmd_solve(args: argparse.Namespace) -> int:
+    _, _, model, _, _, diags = _compile_file(Path(args.file))
+    if diags.has_errors():
+        _print_diags(diags, as_json=args.json)
+        return diags.exit_code()
+
+    res = solve_layout(
+        model,
+        diags,
+        seed_override=args.seed,
+        timeout_ms_override=args.timeout_ms,
+        grid_step_mm=args.grid_mm,
+    )
+    if args.out and res.materialized_source is not None:
+        out_p = Path(args.out)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(res.materialized_source, encoding="utf-8")
+
+    if args.json:
+        print(json.dumps({"solve": res.to_dict(), "diagnostics": diags.to_list()}, indent=2))
+    else:
+        _print_diags(diags, as_json=False)
+        print(f"Solve status: {res.status} (seed={res.seed}, grid={res.grid_step_mm}mm)")
+        for r in res.rooms:
+            print(
+                f"  - {r.name} ({r.usage}): origin=({r.x_mm}mm, {r.y_mm}mm), "
+                f"size=({r.w_mm}mm, {r.h_mm}mm), area={r.actual_area_m2:.2f} m2"
+            )
+        if args.out and res.materialized_source is not None:
+            print(f"Materialized explicit source -> {args.out}")
+
+    if res.status == "UNKNOWN":
+        return ExitCode.CANCELLED_OR_TIMEOUT
+    if res.status not in ("OPTIMAL", "FEASIBLE"):
+        return ExitCode.INVALID_MODEL
+    return ExitCode.SUCCESS
+
+
+def _cmd_rules(args: argparse.Namespace) -> int:
+    _, _, _, pgeoms, _, diags = _compile_file(Path(args.file))
+    if diags.blocks_export() or not pgeoms:
+        _print_diags(diags, as_json=args.json)
+        return diags.exit_code() if diags.has_errors() else ExitCode.INVALID_MODEL
+
+    pack_path = Path(args.pack) if args.pack else None
+    rrep = evaluate_rule_pack(pgeoms[0], pack_path)
+    if args.json:
+        print(json.dumps(rrep.to_dict(), indent=2))
+    else:
+        print(f"Rule Pack: {rrep.pack_id} ({rrep.jurisdiction})")
+        print(f"Summary: {rrep.summary()}")
+        for o in rrep.outcomes:
+            print(f"  [{o.status:13s}] {o.rule_id} ({o.target}): {o.detail}")
+    return ExitCode.SUCCESS
+
+
+def _cmd_pack(args: argparse.Namespace) -> int:
+    entry = Path(args.file)
+    _, _, _, _, ir, diags = _compile_file(entry)
+    if diags.blocks_export():
+        _print_diags(diags, as_json=False)
+        return diags.exit_code()
+    out_pkg = Path(args.out or f"{entry.stem}.archpkg")
+    manifest = pack_project(entry, out_pkg, semantic_hash=ir["semantic_hash"])
+    print(f"Packed {out_pkg} ({len(manifest['files'])} files, {ir['revision_id']})")
+    return ExitCode.SUCCESS
+
+
+def _cmd_unpack(args: argparse.Namespace) -> int:
+    try:
+        manifest = validate_and_unpack_pkg(Path(args.pkg), Path(args.out))
+    except PackageSecurityError as exc:
+        print(f"SECURITY REJECTION: {exc}", file=sys.stderr)
+        return ExitCode.INVALID_MODEL
+    except OSError as exc:
+        print(f"I/O error: {exc}", file=sys.stderr)
+        return ExitCode.IO_ERROR
+    print(f"Verified & unpacked {args.pkg} -> {args.out} (entry: {manifest['entry']})")
+    return ExitCode.SUCCESS
+
+
+def _cmd_studio(args: argparse.Namespace) -> int:
+    src, _, model, pgeoms, ir, diags = _compile_file(Path(args.file))
+    if diags.blocks_export() or not pgeoms:
+        _print_diags(diags, as_json=False)
+        return diags.exit_code() if diags.has_errors() else ExitCode.INVALID_MODEL
+    pgeom = pgeoms[0]
+    qrep = compute_quantities(model, pgeom, diags)
+    rrep = evaluate_rule_pack(pgeom)
+    html_out = export_studio_html(pgeom, ir, qrep, rrep, diags, src)
+    out_path = Path(args.out or f"{pgeom.project_name}_studio.html")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(html_out, encoding="utf-8")
+    print(f"Exported ArchStudio workspace -> {out_path}")
+    return ExitCode.SUCCESS
+
+
+def _cmd_export(args: argparse.Namespace) -> int:
+    _, _, model, pgeoms, _, diags = _compile_file(Path(args.file))
+    if diags.blocks_export() or not pgeoms:
+        _print_diags(diags, as_json=False)
+        return diags.exit_code() if diags.has_errors() else ExitCode.INVALID_MODEL
+
+    pgeom = pgeoms[0]
+    fmt = args.format.lower()
+    scale_denom = 100.0
+    target_level = pgeom.levels[0] if pgeom.levels else None
+    view_kind = "plan"
+    direction = "south"
+
+    if args.view:
+        view_ent = next(
+            (e for e in model.by_uid.values() if e.kind == "view" and e.name == args.view),
+            None,
+        )
+        if view_ent is None:
+            print(f"View '{args.view}' not found", file=sys.stderr)
+            return ExitCode.INVALID_MODEL
+        view_kind = view_ent.properties.get("kind", "plan")
+        direction = view_ent.properties.get("direction", "south")
+        sc = view_ent.properties.get("scale")
+        if isinstance(sc, Ratio):
+            scale_denom = float(sc.denominator / sc.numerator)
+        lref = view_ent.properties.get("level")
+        if isinstance(lref, RefValue):
+            for lvl in pgeom.levels:
+                if lvl.uid == lref.resolved_id:
+                    target_level = lvl
+                    break
+
+    if fmt == "svg":
+        if view_kind == "elevation":
+            data = export_elevation_svg(pgeom, direction=direction, scale_denom=scale_denom)
+            out_path = Path(args.out or f"{direction}_elevation.svg")
+        else:
+            if target_level is None:
+                return ExitCode.INVALID_MODEL
+            data = export_level_svg(pgeom, target_level, scale_denom=scale_denom)
+            out_path = Path(args.out or f"{target_level.name}.svg")
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(data, encoding="utf-8")
+    elif fmt == "dxf":
+        if target_level is None:
+            return ExitCode.INVALID_MODEL
+        data = export_level_dxf(pgeom, target_level)
+        out_path = Path(args.out or f"{target_level.name}.dxf")
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(data, encoding="utf-8")
+    elif fmt == "glb":
+        glb_bytes = export_project_glb(pgeom)
+        out_path = Path(args.out or f"{pgeom.project_name}.glb")
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_bytes(glb_bytes)
+    elif fmt == "ifc":
+        ifc_text = export_project_ifc(pgeom)
+        out_path = Path(args.out or f"{pgeom.project_name}.ifc")
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(ifc_text, encoding="utf-8")
+    else:
+        print(f"Unsupported export format '{fmt}'", file=sys.stderr)
+        return ExitCode.UNSUPPORTED_EXPORT
+
+    print(f"Exported {fmt.upper()} -> {out_path}")
+    return ExitCode.SUCCESS
+
+
+def _cmd_quantities(args: argparse.Namespace) -> int:
+    _, _, model, pgeoms, _, diags = _compile_file(Path(args.file))
+    if diags.blocks_export() or not pgeoms:
+        _print_diags(diags, as_json=args.json)
+        return diags.exit_code() if diags.has_errors() else ExitCode.INVALID_MODEL
+
+    qrep = compute_quantities(model, pgeoms[0], diags)
+    if args.csv:
+        p = Path(args.csv)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(qrep.to_csv(), encoding="utf-8")
+    if args.json:
+        print(
+            json.dumps(
+                {"quantities": qrep.to_dict(), "diagnostics": diags.to_list()},
+                indent=2,
+            )
+        )
+    else:
+        _print_diags(diags, as_json=False)
+        s = qrep.to_dict()["summary"]
+        print(
+            f"Project: {qrep.project_name} | Rooms: {s['total_room_net_area_m2']:.2f} m2 | "
+            f"Walls gross: {s['total_wall_gross_m3']:.4f} m3 | "
+            f"Openings: -{s['total_opening_deduction_m3']:.4f} m3 | "
+            f"Join overlap: -{s['total_join_overlap_deduction_m3']:.4f} m3 | "
+            f"Walls net: {s['total_wall_net_m3']:.4f} m3"
+        )
+    return ExitCode.SUCCESS
+
+
+def _cmd_patch(args: argparse.Namespace) -> int:
+    src_path = Path(args.file)
+    patch_path = Path(args.patch_file)
+    try:
+        src = src_path.read_text(encoding="utf-8")
+        patch_obj = json.loads(patch_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"Error reading patch inputs: {exc}", file=sys.stderr)
+        return ExitCode.IO_ERROR
+
+    res = preview_patch(src, str(src_path), patch_obj)
+    if not res.ok:
+        _print_diags(res.diagnostics, as_json=False)
+        return res.diagnostics.exit_code()
+
+    if args.patch_cmd == "preview":
+        print(res.diff, end="")
+        print(f"Revision: {res.base_revision} -> {res.new_revision}")
+    elif args.patch_cmd == "apply":
+        assert res.updated_source is not None
+        src_path.write_text(res.updated_source, encoding="utf-8")
+        print(f"Applied patch to {src_path} ({res.base_revision} -> {res.new_revision})")
+    return ExitCode.SUCCESS
+
+
+def _cmd_fmt(args: argparse.Namespace) -> int:
+    src_path = Path(args.file)
+    diags = DiagnosticBag()
+    src = src_path.read_text(encoding="utf-8")
+    doc = parse_source(src, str(src_path), diags)
+    if diags.has_errors():
+        _print_diags(diags, as_json=False)
+        return diags.exit_code()
+    formatted = format_document(doc)
+    if args.write:
+        src_path.write_text(formatted, encoding="utf-8")
+    else:
+        print(formatted, end="")
+    return ExitCode.SUCCESS
+
+
+def _cmd_lsp(_args: argparse.Namespace) -> int:
+    ArchLanguageServer().serve_stdio()
+    return ExitCode.SUCCESS
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="arch", description=f"ArchLang v{__version__} deterministic compiler CLI"
+    )
+    parser.add_argument("--version", action="version", version=f"arch {__version__}")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_init = sub.add_parser("init", help="Initialize a new ArchLang project")
+    p_init.add_argument("name")
+    p_init.set_defaults(func=_cmd_init)
+
+    p_check = sub.add_parser("check", help="Parse, type-check, and validate a .arch file")
+    p_check.add_argument("file")
+    p_check.add_argument("--json", action="store_true")
+    p_check.set_defaults(func=_cmd_check)
+
+    p_comp = sub.add_parser("compile", help="Compile .arch into ArchIR, SVG, Elevation, DXF, GLB, IFC, BOQ, Rules & Studio")
+    p_comp.add_argument("file")
+    p_comp.add_argument("--out", default="build")
+    p_comp.add_argument("--json", action="store_true")
+    p_comp.set_defaults(func=_cmd_compile)
+
+    p_solve = sub.add_parser("solve", help="Solve v0.2 orthogonal layout constraints with CP-SAT")
+    p_solve.add_argument("file")
+    p_solve.add_argument("--seed", type=int, default=None)
+    p_solve.add_argument("--timeout-ms", type=int, default=None)
+    p_solve.add_argument("--grid-mm", type=int, default=200)
+    p_solve.add_argument("--out", default=None)
+    p_solve.add_argument("--json", action="store_true")
+    p_solve.set_defaults(func=_cmd_solve)
+
+    p_rules = sub.add_parser("rules", help="Evaluate versioned .archrule jurisdiction checks")
+    p_rules.add_argument("file")
+    p_rules.add_argument("--pack", default=None)
+    p_rules.add_argument("--json", action="store_true")
+    p_rules.set_defaults(func=_cmd_rules)
+
+    p_pack = sub.add_parser("pack", help="Package project into a SHA-256 verified .archpkg archive")
+    p_pack.add_argument("file")
+    p_pack.add_argument("--out", default=None)
+    p_pack.set_defaults(func=_cmd_pack)
+
+    p_unpack = sub.add_parser("unpack", help="Validate and safely unpack a .archpkg archive")
+    p_unpack.add_argument("pkg")
+    p_unpack.add_argument("--out", required=True)
+    p_unpack.set_defaults(func=_cmd_unpack)
+
+    p_studio = sub.add_parser("studio", help="Generate offline ArchStudio v0.3 interactive HTML workspace")
+    p_studio.add_argument("file")
+    p_studio.add_argument("--out", default=None)
+    p_studio.set_defaults(func=_cmd_studio)
+
+    p_exp = sub.add_parser("export", help="Export a specific format (svg, dxf, glb, ifc)")
+    p_exp.add_argument("file")
+    p_exp.add_argument("--format", required=True)
+    p_exp.add_argument("--view", default=None)
+    p_exp.add_argument("--out", default=None)
+    p_exp.set_defaults(func=_cmd_export)
+
+    p_qty = sub.add_parser("quantities", help="Compute geometric quantities and BOQ")
+    p_qty.add_argument("file")
+    p_qty.add_argument("--csv", default=None)
+    p_qty.add_argument("--json", action="store_true")
+    p_qty.set_defaults(func=_cmd_quantities)
+
+    p_patch = sub.add_parser("patch", help="Preview or apply a revisioned .archpatch.json")
+    psub = p_patch.add_subparsers(dest="patch_cmd", required=True)
+    for pc in ("preview", "apply"):
+        pp = psub.add_parser(pc)
+        pp.add_argument("file")
+        pp.add_argument("patch_file")
+        pp.set_defaults(func=_cmd_patch)
+
+    p_fmt = sub.add_parser("fmt", help="Format a .arch file canonically while preserving comments")
+    p_fmt.add_argument("file")
+    p_fmt.add_argument("--write", action="store_true")
+    p_fmt.set_defaults(func=_cmd_fmt)
+
+    p_lsp = sub.add_parser("lsp", help="Start the ArchLang JSON-RPC 2.0 Language Server")
+    p_lsp.set_defaults(func=_cmd_lsp)
+
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

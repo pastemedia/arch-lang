@@ -1,0 +1,53 @@
+{
+  "schema": "archrule/0.3",
+  "pack_id": "in-manipur-residential-concept-0.3",
+  "jurisdiction": "India / Manipur (Illustrative Conceptual Pack — Not Statutory)",
+  "edition": "2027.01-draft",
+  "review_status": "conceptual_example_requires_architect_review",
+  "disclaimer": "Illustrative design checks only. Acquire official Imphal Municipal / Manipur state bye-laws and NBC India editions and obtain licensed architect & structural engineer approval before construction.",
+  "rules": [
+    {
+      "id": "R-HT-01",
+      "title": "Habitable floor-to-ceiling clear height (illustrative >= 2750 mm)",
+      "source_clause": "Illustrative conceptual residential guideline (verify against applicable NBC / local bye-laws)",
+      "check_type": "min_ceiling_height",
+      "min_mm": 2750
+    },
+    {
+      "id": "R-RM-01",
+      "title": "Habitable room area check (illustrative >= 9.5 m2 for living/bedroom)",
+      "source_clause": "Illustrative conceptual residential guideline",
+      "check_type": "min_room_area",
+      "applies_to_uses": ["living", "bedroom"],
+      "min_m2": 9.5
+    },
+    {
+      "id": "R-DR-01",
+      "title": "Minimum door leaf width (illustrative >= 750 mm)",
+      "source_clause": "Illustrative conceptual residential guideline",
+      "check_type": "min_door_width",
+      "min_mm": 750
+    },
+    {
+      "id": "R-DL-01",
+      "title": "Heuristic window glazing-to-floor ratio (>= 10%)",
+      "source_clause": "Heuristic daylight proxy (not annual daylight simulation)",
+      "check_type": "glazing_ratio_heuristic",
+      "min_ratio": 0.10
+    },
+    {
+      "id": "R-SEIS-01",
+      "title": "Seismic Zone V structural & ductile detailing verification",
+      "source_clause": "Mandatory engineering review (Manipur lies in Seismic Zone V — IS 1893 / IS 13920)",
+      "check_type": "manual_review",
+      "message": "Structural sizing, seismic resistance, and foundation design MUST be certified by a qualified structural engineer."
+    },
+    {
+      "id": "R-FIRE-01",
+      "title": "Fire egress, accessibility, and MEP compliance review",
+      "source_clause": "Mandatory specialist review (Spec §7.3)",
+      "check_type": "manual_review",
+      "message": "Fire safety, barrier-free accessibility, electrical, and plumbing designs require qualified specialist review."
+    }
+  ]
+}

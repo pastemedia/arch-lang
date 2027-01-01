@@ -1,0 +1,15 @@
+{
+  "schema": "archpatch/0.1",
+  "base_revision": "r-b7f3a949e60c",
+  "ops": [
+    {
+      "op": "set",
+      "target": "ground.W01.D01",
+      "key": "width",
+      "value": {
+        "number": 1000,
+        "unit": "mm"
+      }
+    }
+  ]
+}

@@ -1,0 +1,179 @@
+@version 0.2;
+
+// Two-storey residential villa exercising multi-level IFC4, GLB, elevation SVG, and BOQ
+project two_storey_villa {
+  label: "Lamphel Two-Storey Villa";
+  units: mm;
+
+  let ext_t = 230mm;
+  let int_t = 115mm;
+  let h = 3000mm;
+
+  material brick_ext {
+    name: "Clay Brick Masonry (230mm)";
+    unit_rate: 6800 INR;
+    rate_unit: m3;
+  }
+
+  material brick_int {
+    name: "Partition Brick (115mm)";
+    unit_rate: 6200 INR;
+    rate_unit: m3;
+  }
+
+  level ground {
+    label: "Ground Floor";
+    elevation: 0mm;
+    height: h;
+
+    room living {
+      label: "Living Hall";
+      origin: (0mm, 0mm);
+      size: (6000mm, 5000mm);
+      use: living;
+    }
+    room kitchen {
+      label: "Kitchen & Dining";
+      origin: (6000mm, 0mm);
+      size: (4000mm, 5000mm);
+      use: kitchen;
+    }
+
+    wall G_south {
+      start: (0mm, 0mm);
+      end: (10000mm, 0mm);
+      thickness: ext_t;
+      height: h;
+      material: "brick_ext";
+      door D_entry {
+        offset: 1200mm;
+        width: 1100mm;
+        height: 2100mm;
+        swing: in_left;
+      }
+      window X_g1 {
+        offset: 3200mm;
+        width: 1800mm;
+        height: 1200mm;
+        sill: 900mm;
+      }
+      window X_g2 {
+        offset: 7000mm;
+        width: 1800mm;
+        height: 1200mm;
+        sill: 900mm;
+      }
+    }
+    wall G_east {
+      start: (10000mm, 0mm);
+      end: (10000mm, 5000mm);
+      thickness: ext_t;
+      height: h;
+      material: "brick_ext";
+    }
+    wall G_north {
+      start: (10000mm, 5000mm);
+      end: (0mm, 5000mm);
+      thickness: ext_t;
+      height: h;
+      material: "brick_ext";
+    }
+    wall G_west {
+      start: (0mm, 5000mm);
+      end: (0mm, 0mm);
+      thickness: ext_t;
+      height: h;
+      material: "brick_ext";
+    }
+    wall G_mid {
+      start: (6000mm, 0mm);
+      end: (6000mm, 5000mm);
+      thickness: int_t;
+      height: h;
+      material: "brick_int";
+      door D_kit {
+        offset: 2000mm;
+        width: 900mm;
+        height: 2100mm;
+      }
+    }
+  }
+
+  level first {
+    label: "First Floor";
+    elevation: 3000mm;
+    height: h;
+
+    room master_suite {
+      label: "Master Suite";
+      origin: (0mm, 0mm);
+      size: (5500mm, 5000mm);
+      use: bedroom;
+    }
+    room study {
+      label: "Study & Studio";
+      origin: (5500mm, 0mm);
+      size: (4500mm, 5000mm);
+      use: study;
+    }
+
+    wall F_south {
+      start: (0mm, 0mm);
+      end: (10000mm, 0mm);
+      thickness: ext_t;
+      height: h;
+      material: "brick_ext";
+      window X_f1 {
+        offset: 1200mm;
+        width: 2400mm;
+        height: 1400mm;
+        sill: 800mm;
+      }
+      window X_f2 {
+        offset: 6600mm;
+        width: 2000mm;
+        height: 1400mm;
+        sill: 800mm;
+      }
+    }
+    wall F_east {
+      start: (10000mm, 0mm);
+      end: (10000mm, 5000mm);
+      thickness: ext_t;
+      height: h;
+      material: "brick_ext";
+    }
+    wall F_north {
+      start: (10000mm, 5000mm);
+      end: (0mm, 5000mm);
+      thickness: ext_t;
+      height: h;
+      material: "brick_ext";
+    }
+    wall F_west {
+      start: (0mm, 5000mm);
+      end: (0mm, 0mm);
+      thickness: ext_t;
+      height: h;
+      material: "brick_ext";
+    }
+    wall F_mid {
+      start: (5500mm, 0mm);
+      end: (5500mm, 5000mm);
+      thickness: int_t;
+      height: h;
+      material: "brick_int";
+      door D_f1 {
+        offset: 2000mm;
+        width: 900mm;
+        height: 2100mm;
+      }
+    }
+  }
+
+  view south_elev {
+    kind: elevation;
+    direction: south;
+    scale: ratio(1, 100);
+  }
+}

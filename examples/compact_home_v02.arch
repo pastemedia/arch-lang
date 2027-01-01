@@ -1,0 +1,46 @@
+@version 0.2;
+
+// Intent & constraint layout example directly from Master Plan §3.5
+project compact_home {
+  units: mm;
+
+  site S {
+    boundary: [(0m, 0m), (12m, 0m), (12m, 15m), (0m, 15m)];
+  }
+
+  level ground {
+    elevation: 0m;
+    height: 3m;
+
+    space living {
+      usage: living;
+      target_area: 24m2;
+      min_width: 4m;
+    }
+
+    space kitchen {
+      usage: kitchen;
+      target_area: 12m2;
+      min_width: 2.8m;
+    }
+
+    space bedroom {
+      usage: bedroom;
+      target_area: 16m2;
+      min_width: 3.2m;
+    }
+
+    layout L {
+      boundary: @S.boundary;
+      require inside(@living, @S);
+      require inside(@kitchen, @S);
+      require inside(@bedroom, @S);
+      require nonoverlap([@living, @kitchen, @bedroom]);
+      require adjacent(@living, @kitchen, 1200mm);
+      prefer daylight_score(@living) weight 3;
+      prefer compactness() weight 1;
+      seed: 42;
+      max_time_ms: 2000;
+    }
+  }
+}
