@@ -26,14 +26,18 @@ class TestEngineeringPreChecks(unittest.TestCase):
         self.assertFalse(diags.has_errors(), diags.to_list())
         rep = evaluate_engineering(model)
         s = rep["summary"]
-        self.assertEqual(s["footings"], 6)
+        self.assertEqual(s["footings"], 12)
+        self.assertEqual(s["columns"], 48)
         self.assertEqual(s["water_storage_litres"], 10000.0)
         self.assertAlmostEqual(s["connected_load_kw"], 24.4, places=2)
-        self.assertEqual(s["fire_devices"], 13)
+        self.assertEqual(s["fire_devices"], 16)
+        self.assertEqual(s["elec_panels"], 4)
         statuses = {f["code"]: f["status"] for f in rep["findings"]}
         self.assertEqual(statuses["ENG-PLB-01"], "PASS")
         self.assertEqual(statuses["ENG-ELC-01"], "PASS")
         self.assertEqual(statuses["ENG-FIR-01"], "PASS")
+        self.assertNotIn("ENG-STR-01", statuses)
+        self.assertNotIn("ENG-STR-02", statuses)
         self.assertEqual(statuses["ENG-STR-03"], "MANUAL_REVIEW")
         self.assertEqual(statuses["ENG-FIR-03"], "MANUAL_REVIEW")
 

@@ -61,12 +61,13 @@ def evaluate_engineering(model: SemanticModel) -> dict[str, Any]:
         if cur_cols:
             lower_cols = cur_cols
 
-    if total_columns > 0 and total_footings == 0:
+    ground_cols = len([c for c in levels[0].children if c.kind == "column"]) if levels else 0
+    if ground_cols > 0 and total_footings < ground_cols:
         findings.append({
             "discipline": "structure",
             "status": "WARNING",
             "code": "ENG-STR-01",
-            "message": f"{total_columns} column(s) defined with 0 footing entities (foundation design required).",
+            "message": f"{ground_cols} base column(s) defined with only {total_footings} footing(s) (foundation design required for every column).",
         })
     if misaligned_cols:
         findings.append({
@@ -79,7 +80,7 @@ def evaluate_engineering(model: SemanticModel) -> dict[str, Any]:
         "discipline": "structure",
         "status": "MANUAL_REVIEW",
         "code": "ENG-STR-03",
-        "message": "Conceptual framing only; rebar, footing bearing, and Seismic Zone V ductile detailing (IS 1893 / IS 13920) require structural engineer sign-off.",
+        "message": "Conceptual framing only; rebar, footing bearing, soft-storey shear walls, and Seismic Zone V ductile detailing (IS 1893 / IS 13920) require structural engineer sign-off.",
     })
 
     # --- 2. PLUMBING: sump/OHT capacity vs 135 LPCD residential heuristic ---
@@ -90,6 +91,8 @@ def evaluate_engineering(model: SemanticModel) -> dict[str, Any]:
     daily_demand_l = est_occupants * 135.0
     sump_l = 0.0
     oht_l = 0.0
+    rwh_l = 0.0
+    septic_l = 0.0
     pipe_count = 0
     for e in model.by_uid.values():
         if e.kind == "water_tank":
@@ -99,6 +102,10 @@ def evaluate_engineering(model: SemanticModel) -> dict[str, Any]:
                 sump_l += cap
             elif tt == "oht":
                 oht_l += cap
+            elif tt == "rwh":
+                rwh_l += cap
+            elif tt == "septic":
+                septic_l += cap
         elif e.kind == "plumbing_run":
             pipe_count += 1
             slope = e.properties.get("slope_pct")
@@ -123,7 +130,11 @@ def evaluate_engineering(model: SemanticModel) -> dict[str, Any]:
             "discipline": "plumbing",
             "status": "PASS",
             "code": "ENG-PLB-01",
-            "message": f"Water storage ({sump_l:.0f} L sump + {oht_l:.0f} L OHT = {sump_l + oht_l:.0f} L) meets 1-day conceptual demand ({daily_demand_l:.0f} L @ 135 LPCD).",
+            "message": (
+                f"Water storage ({sump_l:.0f} L sump + {oht_l:.0f} L OHT = {sump_l + oht_l:.0f} L) "
+                f"meets 1-day conceptual demand ({daily_demand_l:.0f} L @ 135 LPCD); "
+                f"RWH={rwh_l:.0f} L, septic={septic_l:.0f} L."
+            ),
         })
 
     # --- 3. ELECTRICAL: connected load, demand kW, phase balance, breaker check, earthing ---

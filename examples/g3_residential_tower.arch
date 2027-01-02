@@ -1,20 +1,23 @@
 @version 0.3;
 
 // =============================================================================
-// G+3 RESIDENTIAL BUILDING (Stilt Parking + 3 Stacked 3BHK Floors + Flat Roof)
+// G+3 RESIDENTIAL BUILDING (Stilt Parking + 3 Complete 3BHK Floors + Terrace)
 // Plot: 15m x 18m (270 m2) | Footprint: 10m x 12m (120 m2, ~44.4% coverage)
 // Setbacks (illustrative only): Front 3.5m, Rear 2.5m, Left 2.5m, Right 2.5m
 //
+// STRUCTURAL GRID (continuous vertically through all levels, clear parking bay):
+//   X gridlines: 0mm, 4850mm, 9700mm (clear ~4.55m bays for 2 cars side-by-side)
+//   Y gridlines: 0mm, 6200mm, 9600mm, 11550mm (clear 6.2m stilt parking depth!)
+//
 // IMPORTANT SAFETY NOTICE:
-//   Structural sizing (columns/beams/slabs), Seismic Zone V ductile detailing,
-//   plumbing/drainage sizing, electrical single-line diagrams, and fire/emergency
-//   egress MUST be designed and certified by licensed specialists before work.
-//   MEP risers (plumbing, electrical, fire) are represented here as vertically
-//   aligned service rooms/shafts (ArchLang v0.3 has no native pipe/conduit DSL).
+//   Open stilt parking creates a Seismic Zone V soft-storey risk (IS 1893).
+//   Column/beam/footing sizes, shear walls, ductile detailing (IS 13920),
+//   plumbing/STP/RWH sizing, electrical single-line diagrams, and fire NOC
+//   MUST be designed and certified by licensed specialists before construction.
 // =============================================================================
 
 project g3_residential_apartment {
-  label: "G+3 Residential Building (Stilt + 3x 3BHK)";
+  label: "G+3 Residential Building (Stilt + 3x 3BHK + Terrace)";
   units: mm;
 
   let ext_t = 230mm;
@@ -57,7 +60,7 @@ project g3_residential_apartment {
   }
 
   // ===========================================================================
-  // STILT / GROUND LEVEL (+0.00m): Parking, Core, Plumbing & Electrical Rooms
+  // STILT / GROUND LEVEL (+0.00m): Clear Parking, Core & Utility Infrastructure
   // ===========================================================================
   level stilt {
     label: "Stilt Parking & Services";
@@ -66,96 +69,53 @@ project g3_residential_apartment {
 
     slab stilt_slab {
       boundary: [(0m, 0m), (10m, 0m), (10m, 12m), (0m, 12m)];
-      // Core opening note: elevator pit framed separately by structural engineer
       thickness: 150mm;
       material: "rcc_m25";
     }
 
-    // 3x4 Conceptual RCC Column Grid (continuous vertically through all floors)
-    column C_A1 { origin: (0mm, 0mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
-    column C_B1 { origin: (4850mm, 0mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
-    column C_C1 { origin: (9700mm, 0mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
-    column C_A2 { origin: (0mm, 4000mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
-    column C_B2 { origin: (4850mm, 4000mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
-    column C_C2 { origin: (9700mm, 4000mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
-    column C_A3 { origin: (0mm, 8000mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
-    column C_B3 { origin: (4850mm, 8000mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
-    column C_C3 { origin: (9700mm, 8000mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
-    column C_A4 { origin: (0mm, 11550mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
-    column C_B4 { origin: (4850mm, 11550mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
-    column C_C4 { origin: (9700mm, 11550mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    // 12 Isolated Footings (one under every stilt column; soil bearing design required)
+    footing F_A1 { origin: (0mm, 0mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
+    footing F_B1 { origin: (4850mm, 0mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
+    footing F_C1 { origin: (9700mm, 0mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
+    footing F_A2 { origin: (0mm, 6200mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
+    footing F_B2 { origin: (4850mm, 6200mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
+    footing F_C2 { origin: (9700mm, 6200mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
+    footing F_A3 { origin: (0mm, 9600mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
+    footing F_B3 { origin: (4850mm, 9600mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
+    footing F_C3 { origin: (9700mm, 9600mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
+    footing F_A4 { origin: (0mm, 11550mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
+    footing F_B4 { origin: (4850mm, 11550mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
+    footing F_C4 { origin: (9700mm, 11550mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
 
-    // Perimeter Tie / Plinth Beams (conceptual)
-    beam B_south { start: (0mm, 225mm); end: (10000mm, 225mm); width: 230mm; depth: 450mm; material: "rcc_m25"; }
-    beam B_north { start: (0mm, 11775mm); end: (10000mm, 11775mm); width: 230mm; depth: 450mm; material: "rcc_m25"; }
-    beam B_west  { start: (150mm, 0mm); end: (150mm, 12000mm); width: 230mm; depth: 450mm; material: "rcc_m25"; }
-    beam B_east  { start: (9850mm, 0mm); end: (9850mm, 12000mm); width: 230mm; depth: 450mm; material: "rcc_m25"; }
+    // 12 RCC Columns (clear 6.2m stilt parking front zone — no column in car aisle!)
+    column C0_A1 { origin: (0mm, 0mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C0_B1 { origin: (4850mm, 0mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C0_C1 { origin: (9700mm, 0mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C0_A2 { origin: (0mm, 6200mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C0_B2 { origin: (4850mm, 6200mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C0_C2 { origin: (9700mm, 6200mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C0_A3 { origin: (0mm, 9600mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C0_B3 { origin: (4850mm, 9600mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C0_C3 { origin: (9700mm, 9600mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C0_A4 { origin: (0mm, 11550mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C0_B4 { origin: (4850mm, 11550mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C0_C4 { origin: (9700mm, 11550mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
 
-    // Covered Stilt Parking (4 car bays + 2-wheeler zone)
-    room parking_cars {
-      label: "Stilt Parking (4 Cars + EV Point)";
-      origin: (0mm, 0mm);
-      size: (10000mm, 6200mm);
-      use: garage;
-      finish: "vdf_parking";
-    }
+    // Perimeter Tie / Plinth Beams
+    beam B0_south { start: (0mm, 225mm); end: (10000mm, 225mm); width: 230mm; depth: 450mm; material: "rcc_m25"; }
+    beam B0_north { start: (0mm, 11775mm); end: (10000mm, 11775mm); width: 230mm; depth: 450mm; material: "rcc_m25"; }
+    beam B0_west  { start: (150mm, 0mm); end: (150mm, 12000mm); width: 230mm; depth: 450mm; material: "rcc_m25"; }
+    beam B0_east  { start: (9850mm, 0mm); end: (9850mm, 12000mm); width: 230mm; depth: 450mm; material: "rcc_m25"; }
 
-    // Main Entrance Lobby & Fire/Emergency Assembly Access
-    room entry_lobby {
-      label: "Entrance & Lift Lobby";
-      origin: (0mm, 6200mm);
-      size: (5200mm, 3400mm);
-      use: corridor;
-      finish: "vitrified_tile";
-    }
+    room parking_cars { label: "Stilt Parking (4 Clear Bays + EV)"; origin: (0mm, 0mm); size: (10000mm, 6200mm); use: garage; finish: "vdf_parking"; }
+    room entry_lobby { label: "Entrance & Lift Lobby"; origin: (0mm, 6200mm); size: (5200mm, 3400mm); use: corridor; finish: "vitrified_tile"; }
+    room lift_shaft { label: "Lift Shaft (6-Pax)"; origin: (5200mm, 6200mm); size: (1800mm, 2000mm); use: storage; finish: "vdf_parking"; }
+    room elec_room { label: "Electrical LT Panel & Meter Room"; origin: (7000mm, 6200mm); size: (3000mm, 2600mm); use: utility; finish: "vdf_parking"; }
+    room plumbing_room { label: "Plumbing Pump & Wet Riser Room"; origin: (0mm, 9600mm); size: (3000mm, 2400mm); use: utility; finish: "anti_skid_tile"; }
+    room security_room { label: "Security & Intercom Room"; origin: (7000mm, 8800mm); size: (3000mm, 3200mm); use: office; finish: "vitrified_tile"; }
 
-    // Lift Shaft (1.8m x 2.0m, 6-passenger conceptual shaft)
-    room lift_shaft {
-      label: "Lift Shaft (6-Pax)";
-      origin: (5200mm, 6200mm);
-      size: (1800mm, 2000mm);
-      use: storage;
-      finish: "vdf_parking";
-    }
+    stair ST_stilt { origin: (3000mm, 9600mm); width: 1200mm; rise: 3000mm; run: 4200mm; steps: 17; material: "rcc_m25"; }
 
-    // Electrical Meter, LT Panel, Inverter/UPS & Earthing Room (dry side)
-    room elec_room {
-      label: "Electrical LT Panel & Meter Room";
-      origin: (7000mm, 6200mm);
-      size: (3000mm, 2600mm);
-      use: utility;
-      finish: "vdf_parking";
-    }
-
-    // Plumbing Pump Room, Underground Sump Access & Hydro-Pneumatic Header (wet side)
-    room plumbing_room {
-      label: "Plumbing Pump & Riser Room";
-      origin: (0mm, 9600mm);
-      size: (3000mm, 2400mm);
-      use: utility;
-      finish: "anti_skid_tile";
-    }
-
-    // Guard / Security Room + Common Toilet
-    room security_room {
-      label: "Security & Intercom Room";
-      origin: (7000mm, 8800mm);
-      size: (3000mm, 3200mm);
-      use: office;
-      finish: "vitrified_tile";
-    }
-
-    // Staircase Core (Fire-exit egress stair: width 1200mm, R=176.5mm, T=262.5mm)
-    stair ST_stilt {
-      origin: (3000mm, 9600mm);
-      width: 1200mm;
-      rise: 3000mm;
-      run: 4200mm;
-      steps: 17;
-      material: "rcc_m25";
-    }
-
-    // Core enclosure & service room walls (parking stays open between columns)
     wall W_core_n {
       start: (0mm, 12000mm); end: (10000mm, 12000mm); thickness: ext_t; height: flr_h; material: "aac_block";
       door D_fire_rear { offset: 4200mm; width: 1200mm; height: 2100mm; swing: out_left; }
@@ -169,21 +129,16 @@ project g3_residential_apartment {
     wall W_plumb_e { start: (3000mm, 9600mm); end: (3000mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block"; }
     wall W_elec_w  { start: (7000mm, 6200mm); end: (7000mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block"; }
 
-    // Conceptual isolated footings under stilt columns (soil bearing design required)
-    footing F_A1 { origin: (0mm, 0mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
-    footing F_B1 { origin: (4850mm, 0mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
-    footing F_C1 { origin: (9700mm, 0mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
-    footing F_A4 { origin: (0mm, 11550mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
-    footing F_B4 { origin: (4850mm, 11550mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
-    footing F_C4 { origin: (9700mm, 11550mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
-
-    // Plumbing: underground sump + supply & sloped drainage runs
+    // Plumbing: Sump + Rainwater Harvesting + Septic + Sloped Drainage
     water_tank sump_main { origin: (1000mm, 10200mm); capacity: 6000L; tank_type: sump; material: "rcc_m25"; }
+    water_tank rwh_pit { origin: (500mm, 11200mm); capacity: 3000L; tank_type: rwh; material: "rcc_m25"; }
+    water_tank septic_tank { origin: (1800mm, 11200mm); capacity: 4500L; tank_type: septic; material: "rcc_m25"; }
     plumbing_run P_supply_riser { start: (1200mm, 10400mm); end: (4200mm, 8600mm); diameter: 40mm; system: supply; }
     plumbing_run P_soil_main { start: (4200mm, 8600mm); end: (0mm, 11800mm); diameter: 110mm; system: soil; slope_pct: 2; }
     plumbing_run P_waste_main { start: (1200mm, 10400mm); end: (0mm, 11000mm); diameter: 75mm; system: waste; slope_pct: 2; }
+    plumbing_run P_rain_downpipe { start: (0mm, 11800mm); end: (500mm, 11200mm); diameter: 100mm; system: rainwater; slope_pct: 2; }
 
-    // Electrical: LT main panel with earthing + balanced 3-phase circuits + EV charger
+    // Electrical: LT Main Panel + Balanced 3-Phase + EV Charger
     elec_panel LT_MAIN { origin: (8000mm, 6800mm); panel_type: lt_main; earthing: true; rated_current: 100A; }
     elec_circuit C_f1_ac { load: 3.5kW; breaker: 25A; phase: R; circuit_type: ac; }
     elec_circuit C_f2_ac { load: 3.5kW; breaker: 25A; phase: Y; circuit_type: ac; }
@@ -193,15 +148,16 @@ project g3_residential_apartment {
     elec_circuit C_ev_stilt { load: 7.4kW; breaker: 32A; phase: three_phase; circuit_type: ev_charger; }
     elec_circuit C_pump { load: 1.5kW; breaker: 16A; phase: B; circuit_type: pump; }
 
-    // Emergency & fire devices (Stilt)
+    // Fire & Emergency (Stilt)
     fire_device FD_s_ext { origin: (2600mm, 6800mm); device_type: extinguisher; }
     fire_device FD_s_smk { origin: (4500mm, 7200mm); device_type: smoke_detector; }
     fire_device FD_s_exit { origin: (4500mm, 11800mm); device_type: exit_sign; }
     fire_device FD_s_hyd { origin: (500mm, 6600mm); device_type: wet_riser; }
+    fire_device FD_s_emg { origin: (1800mm, 6800mm); device_type: emergency_light; }
   }
 
   // ===========================================================================
-  // FIRST FLOOR (+3.00m): 3BHK Residence (Aligned Plumbing & Electrical Shafts)
+  // FIRST FLOOR (+3.00m): Complete 3BHK + Balcony + Continuous 12-Col Grid
   // ===========================================================================
   level first {
     label: "First Floor (3BHK)";
@@ -210,7 +166,6 @@ project g3_residential_apartment {
 
     slab f1_slab {
       boundary: [(0m, 0m), (10m, 0m), (10m, 12m), (0m, 12m)];
-      // Lift shaft cutout
       holes: [[(5.2m, 6.2m), (7.0m, 6.2m), (7.0m, 8.2m), (5.2m, 8.2m)]];
       thickness: 150mm;
       material: "rcc_m25";
@@ -219,10 +174,20 @@ project g3_residential_apartment {
     column C1_A1 { origin: (0mm, 0mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
     column C1_B1 { origin: (4850mm, 0mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
     column C1_C1 { origin: (9700mm, 0mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C1_A2 { origin: (0mm, 6200mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C1_B2 { origin: (4850mm, 6200mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C1_C2 { origin: (9700mm, 6200mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C1_A3 { origin: (0mm, 9600mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C1_B3 { origin: (4850mm, 9600mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C1_C3 { origin: (9700mm, 9600mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
     column C1_A4 { origin: (0mm, 11550mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
     column C1_B4 { origin: (4850mm, 11550mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
     column C1_C4 { origin: (9700mm, 11550mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
 
+    beam B1_south { start: (0mm, 225mm); end: (10000mm, 225mm); width: 230mm; depth: 450mm; material: "rcc_m25"; }
+    beam B1_north { start: (0mm, 11775mm); end: (10000mm, 11775mm); width: 230mm; depth: 450mm; material: "rcc_m25"; }
+
+    room balcony_f1 { label: "Front Balcony"; origin: (0mm, -1500mm); size: (5200mm, 1500mm); use: balcony; finish: "anti_skid_tile"; }
     room living_f1 { label: "Living & Dining"; origin: (0mm, 0mm); size: (5200mm, 4800mm); use: living; finish: "vitrified_tile"; }
     room master_f1 { label: "Master Bedroom"; origin: (5200mm, 0mm); size: (4800mm, 4200mm); use: bedroom; finish: "vitrified_tile"; }
     room kitchen_f1 { label: "Kitchen"; origin: (0mm, 4800mm); size: (3500mm, 3400mm); use: kitchen; finish: "vitrified_tile"; }
@@ -233,7 +198,8 @@ project g3_residential_apartment {
 
     wall F1_south {
       start: (0mm, 0mm); end: (10000mm, 0mm); thickness: ext_t; height: flr_h; material: "aac_block";
-      window X1_liv_s { offset: 1200mm; width: 2400mm; height: 1500mm; sill: 600mm; }
+      door D1_balc { offset: 600mm; width: 1000mm; height: 2100mm; swing: sliding; }
+      window X1_liv_s { offset: 2000mm; width: 2200mm; height: 1500mm; sill: 600mm; }
       window X1_mstr_s { offset: 6400mm; width: 2200mm; height: 1500mm; sill: 600mm; }
     }
     wall F1_east {
@@ -261,6 +227,14 @@ project g3_residential_apartment {
       start: (0mm, 4800mm); end: (5200mm, 4800mm); thickness: int_t; height: flr_h; material: "aac_block";
       door D1_kit { offset: 1500mm; width: 900mm; height: 2100mm; swing: in_left; }
     }
+    wall F1_b2_e {
+      start: (4000mm, 8200mm); end: (4000mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block";
+      door D1_b2 { offset: 600mm; width: 900mm; height: 2100mm; swing: in_left; }
+    }
+    wall F1_b3_w {
+      start: (6000mm, 8200mm); end: (6000mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block";
+      door D1_b3 { offset: 600mm; width: 900mm; height: 2100mm; swing: in_right; }
+    }
 
     stair ST_f1 { origin: (3000mm, 9600mm); width: 1200mm; rise: 3000mm; run: 4200mm; steps: 17; material: "rcc_m25"; }
 
@@ -270,13 +244,14 @@ project g3_residential_apartment {
     furniture f1_bed_2 { asset: "queen_bed"; origin: (500mm, 9400mm); size: (1800mm, 2100mm); height: 550mm; }
     furniture f1_bed_3 { asset: "queen_bed"; origin: (7600mm, 9400mm); size: (1800mm, 2100mm); height: 550mm; }
 
+    elec_panel DB_F1 { origin: (5100mm, 5400mm); panel_type: sub_db; earthing: true; rated_current: 63A; }
     fire_device FD_f1_ext { origin: (4400mm, 8400mm); device_type: extinguisher; }
     fire_device FD_f1_smk { origin: (2600mm, 2400mm); device_type: smoke_detector; }
     fire_device FD_f1_exit { origin: (3600mm, 9600mm); device_type: exit_sign; }
   }
 
   // ===========================================================================
-  // SECOND FLOOR (+6.00m): Typical Stacked 3BHK
+  // SECOND FLOOR (+6.00m): Complete Stacked 3BHK + Balcony + 12-Col Grid
   // ===========================================================================
   level second {
     label: "Second Floor (3BHK)";
@@ -290,20 +265,41 @@ project g3_residential_apartment {
       material: "rcc_m25";
     }
 
+    column C2_A1 { origin: (0mm, 0mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C2_B1 { origin: (4850mm, 0mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C2_C1 { origin: (9700mm, 0mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C2_A2 { origin: (0mm, 6200mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C2_B2 { origin: (4850mm, 6200mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C2_C2 { origin: (9700mm, 6200mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C2_A3 { origin: (0mm, 9600mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C2_B3 { origin: (4850mm, 9600mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C2_C3 { origin: (9700mm, 9600mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C2_A4 { origin: (0mm, 11550mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C2_B4 { origin: (4850mm, 11550mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C2_C4 { origin: (9700mm, 11550mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+
+    beam B2_south { start: (0mm, 225mm); end: (10000mm, 225mm); width: 230mm; depth: 450mm; material: "rcc_m25"; }
+    beam B2_north { start: (0mm, 11775mm); end: (10000mm, 11775mm); width: 230mm; depth: 450mm; material: "rcc_m25"; }
+
+    room balcony_f2 { label: "Front Balcony"; origin: (0mm, -1500mm); size: (5200mm, 1500mm); use: balcony; finish: "anti_skid_tile"; }
     room living_f2 { label: "Living & Dining"; origin: (0mm, 0mm); size: (5200mm, 4800mm); use: living; finish: "vitrified_tile"; }
     room master_f2 { label: "Master Bedroom"; origin: (5200mm, 0mm); size: (4800mm, 4200mm); use: bedroom; finish: "vitrified_tile"; }
     room kitchen_f2 { label: "Kitchen"; origin: (0mm, 4800mm); size: (3500mm, 3400mm); use: kitchen; finish: "vitrified_tile"; }
+    room bath_m_f2 { label: "Master Bath"; origin: (7600mm, 4200mm); size: (2400mm, 2000mm); use: bathroom; finish: "anti_skid_tile"; }
     room bed2_f2 { label: "Bedroom 2"; origin: (0mm, 8200mm); size: (4000mm, 3800mm); use: bedroom; finish: "vitrified_tile"; }
-    room bed3_f2 { label: "Bedroom 3"; origin: (6000mm, 8200mm); size: (4000mm, 3800mm); use: bedroom; finish: "vitrified_tile"; }
+    room bed3_f2 { label: "Bedroom 3 / Study"; origin: (6000mm, 8200mm); size: (4000mm, 3800mm); use: bedroom; finish: "vitrified_tile"; }
+    room bath_c_f2 { label: "Common Bath & Wet Shaft"; origin: (4000mm, 8200mm); size: (2000mm, 2400mm); use: bathroom; finish: "anti_skid_tile"; }
 
     wall F2_south {
       start: (0mm, 0mm); end: (10000mm, 0mm); thickness: ext_t; height: flr_h; material: "aac_block";
-      window X2_liv_s { offset: 1200mm; width: 2400mm; height: 1500mm; sill: 600mm; }
+      door D2_balc { offset: 600mm; width: 1000mm; height: 2100mm; swing: sliding; }
+      window X2_liv_s { offset: 2000mm; width: 2200mm; height: 1500mm; sill: 600mm; }
       window X2_mstr_s { offset: 6400mm; width: 2200mm; height: 1500mm; sill: 600mm; }
     }
     wall F2_east {
       start: (10000mm, 0mm); end: (10000mm, 12000mm); thickness: ext_t; height: flr_h; material: "aac_block";
       window X2_mstr_e { offset: 1400mm; width: 1800mm; height: 1200mm; sill: 900mm; }
+      window X2_bath_e { offset: 4800mm; width: 900mm; height: 600mm; sill: 1800mm; }
       window X2_b3_e { offset: 9200mm; width: 1800mm; height: 1200mm; sill: 900mm; }
     }
     wall F2_north {
@@ -321,18 +317,32 @@ project g3_residential_apartment {
       start: (5200mm, 0mm); end: (5200mm, 6200mm); thickness: int_t; height: flr_h; material: "aac_block";
       door D2_mstr { offset: 2200mm; width: 900mm; height: 2100mm; swing: in_left; }
     }
+    wall F2_mid_h {
+      start: (0mm, 4800mm); end: (5200mm, 4800mm); thickness: int_t; height: flr_h; material: "aac_block";
+      door D2_kit { offset: 1500mm; width: 900mm; height: 2100mm; swing: in_left; }
+    }
+    wall F2_b2_e {
+      start: (4000mm, 8200mm); end: (4000mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block";
+      door D2_b2 { offset: 600mm; width: 900mm; height: 2100mm; swing: in_left; }
+    }
+    wall F2_b3_w {
+      start: (6000mm, 8200mm); end: (6000mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block";
+      door D2_b3 { offset: 600mm; width: 900mm; height: 2100mm; swing: in_right; }
+    }
+
     stair ST_f2 { origin: (3000mm, 9600mm); width: 1200mm; rise: 3000mm; run: 4200mm; steps: 17; material: "rcc_m25"; }
 
+    elec_panel DB_F2 { origin: (5100mm, 5400mm); panel_type: sub_db; earthing: true; rated_current: 63A; }
     fire_device FD_f2_ext { origin: (4400mm, 8400mm); device_type: extinguisher; }
     fire_device FD_f2_smk { origin: (2600mm, 2400mm); device_type: smoke_detector; }
     fire_device FD_f2_exit { origin: (3600mm, 9600mm); device_type: exit_sign; }
   }
 
   // ===========================================================================
-  // THIRD FLOOR (+9.00m): Typical Stacked 3BHK + Terrace Roof (+12.00m)
+  // THIRD FLOOR (+9.00m): Complete Stacked 3BHK + Balcony + 12-Col Grid
   // ===========================================================================
   level third {
-    label: "Third Floor (3BHK) + Roof";
+    label: "Third Floor (3BHK)";
     elevation: 9000mm;
     height: flr_h;
 
@@ -343,20 +353,41 @@ project g3_residential_apartment {
       material: "rcc_m25";
     }
 
+    column C3_A1 { origin: (0mm, 0mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C3_B1 { origin: (4850mm, 0mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C3_C1 { origin: (9700mm, 0mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C3_A2 { origin: (0mm, 6200mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C3_B2 { origin: (4850mm, 6200mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C3_C2 { origin: (9700mm, 6200mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C3_A3 { origin: (0mm, 9600mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C3_B3 { origin: (4850mm, 9600mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C3_C3 { origin: (9700mm, 9600mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C3_A4 { origin: (0mm, 11550mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C3_B4 { origin: (4850mm, 11550mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+    column C3_C4 { origin: (9700mm, 11550mm); size: (300mm, 450mm); height: flr_h; material: "rcc_m25"; }
+
+    beam B3_south { start: (0mm, 225mm); end: (10000mm, 225mm); width: 230mm; depth: 450mm; material: "rcc_m25"; }
+    beam B3_north { start: (0mm, 11775mm); end: (10000mm, 11775mm); width: 230mm; depth: 450mm; material: "rcc_m25"; }
+
+    room balcony_f3 { label: "Front Balcony"; origin: (0mm, -1500mm); size: (5200mm, 1500mm); use: balcony; finish: "anti_skid_tile"; }
     room living_f3 { label: "Living & Dining"; origin: (0mm, 0mm); size: (5200mm, 4800mm); use: living; finish: "vitrified_tile"; }
     room master_f3 { label: "Master Bedroom"; origin: (5200mm, 0mm); size: (4800mm, 4200mm); use: bedroom; finish: "vitrified_tile"; }
     room kitchen_f3 { label: "Kitchen"; origin: (0mm, 4800mm); size: (3500mm, 3400mm); use: kitchen; finish: "vitrified_tile"; }
+    room bath_m_f3 { label: "Master Bath"; origin: (7600mm, 4200mm); size: (2400mm, 2000mm); use: bathroom; finish: "anti_skid_tile"; }
     room bed2_f3 { label: "Bedroom 2"; origin: (0mm, 8200mm); size: (4000mm, 3800mm); use: bedroom; finish: "vitrified_tile"; }
-    room bed3_f3 { label: "Bedroom 3"; origin: (6000mm, 8200mm); size: (4000mm, 3800mm); use: bedroom; finish: "vitrified_tile"; }
+    room bed3_f3 { label: "Bedroom 3 / Study"; origin: (6000mm, 8200mm); size: (4000mm, 3800mm); use: bedroom; finish: "vitrified_tile"; }
+    room bath_c_f3 { label: "Common Bath & Wet Shaft"; origin: (4000mm, 8200mm); size: (2000mm, 2400mm); use: bathroom; finish: "anti_skid_tile"; }
 
     wall F3_south {
       start: (0mm, 0mm); end: (10000mm, 0mm); thickness: ext_t; height: flr_h; material: "aac_block";
-      window X3_liv_s { offset: 1200mm; width: 2400mm; height: 1500mm; sill: 600mm; }
+      door D3_balc { offset: 600mm; width: 1000mm; height: 2100mm; swing: sliding; }
+      window X3_liv_s { offset: 2000mm; width: 2200mm; height: 1500mm; sill: 600mm; }
       window X3_mstr_s { offset: 6400mm; width: 2200mm; height: 1500mm; sill: 600mm; }
     }
     wall F3_east {
       start: (10000mm, 0mm); end: (10000mm, 12000mm); thickness: ext_t; height: flr_h; material: "aac_block";
       window X3_mstr_e { offset: 1400mm; width: 1800mm; height: 1200mm; sill: 900mm; }
+      window X3_bath_e { offset: 4800mm; width: 900mm; height: 600mm; sill: 1800mm; }
       window X3_b3_e { offset: 9200mm; width: 1800mm; height: 1200mm; sill: 900mm; }
     }
     wall F3_north {
@@ -374,21 +405,53 @@ project g3_residential_apartment {
       start: (5200mm, 0mm); end: (5200mm, 6200mm); thickness: int_t; height: flr_h; material: "aac_block";
       door D3_mstr { offset: 2200mm; width: 900mm; height: 2100mm; swing: in_left; }
     }
+    wall F3_mid_h {
+      start: (0mm, 4800mm); end: (5200mm, 4800mm); thickness: int_t; height: flr_h; material: "aac_block";
+      door D3_kit { offset: 1500mm; width: 900mm; height: 2100mm; swing: in_left; }
+    }
+    wall F3_b2_e {
+      start: (4000mm, 8200mm); end: (4000mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block";
+      door D3_b2 { offset: 600mm; width: 900mm; height: 2100mm; swing: in_left; }
+    }
+    wall F3_b3_w {
+      start: (6000mm, 8200mm); end: (6000mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block";
+      door D3_b3 { offset: 600mm; width: 900mm; height: 2100mm; swing: in_right; }
+    }
 
-    // Flat RCC Terrace Roof (with 600mm overhang & 1000mm parapet; OHT/Solar area)
+    stair ST_f3 { origin: (3000mm, 9600mm); width: 1200mm; rise: 3000mm; run: 4200mm; steps: 17; material: "rcc_m25"; }
+
+    elec_panel DB_F3 { origin: (5100mm, 5400mm); panel_type: sub_db; earthing: true; rated_current: 63A; }
+    fire_device FD_f3_ext { origin: (4400mm, 8400mm); device_type: extinguisher; }
+    fire_device FD_f3_smk { origin: (2600mm, 2400mm); device_type: smoke_detector; }
+    fire_device FD_f3_exit { origin: (3600mm, 9600mm); device_type: exit_sign; }
+  }
+
+  // ===========================================================================
+  // TERRACE ROOF LEVEL (+12.00m): 100% Model-Driven Mumty, Lift Overrun, OHT & Solar
+  // ===========================================================================
+  level terrace {
+    label: "Terrace Roof (+12.00m)";
+    elevation: 12000mm;
+    height: 2800mm;
+
     roof terrace_roof {
       boundary: [(0m, 0m), (10m, 0m), (10m, 12m), (0m, 12m)];
       thickness: 150mm;
       roof_type: flat;
       overhang: 600mm;
       parapet_height: 1000mm;
-      elevation: 3000mm;
+      elevation: 0mm;
       material: "rcc_m25";
     }
 
-    water_tank oht_terrace { origin: (1000mm, 10200mm); capacity: 4000L; tank_type: oht; elevation: 3000mm; material: "rcc_m25"; }
-    fire_device FD_f3_ext { origin: (4400mm, 8400mm); device_type: extinguisher; }
-    fire_device FD_f3_smk { origin: (2600mm, 2400mm); device_type: smoke_detector; }
-    fire_device FD_f3_exit { origin: (3600mm, 9600mm); device_type: exit_sign; }
+    room solar_pv_zone { label: "Open Terrace / Solar PV Array"; origin: (1200mm, 1400mm); size: (7600mm, 3400mm); use: other; finish: "anti_skid_tile"; }
+    room lift_overrun { label: "Lift Overrun / Machine Room"; origin: (5200mm, 6200mm); size: (1800mm, 2000mm); use: storage; finish: "vdf_parking"; }
+    room stair_mumty { label: "Stair Headroom (Mumty)"; origin: (3000mm, 9600mm); size: (4200mm, 1200mm); use: corridor; finish: "vdf_parking"; }
+
+    // 4000 L OHT placed directly over rear column/plumbing riser zone
+    water_tank oht_terrace { origin: (800mm, 9800mm); capacity: 4000L; tank_type: oht; elevation: 0mm; material: "rcc_m25"; }
+
+    fire_device FD_t_ext { origin: (3400mm, 10000mm); device_type: extinguisher; }
+    fire_device FD_t_smk { origin: (5800mm, 7000mm); device_type: smoke_detector; }
   }
 }
