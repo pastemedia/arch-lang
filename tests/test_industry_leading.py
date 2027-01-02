@@ -138,6 +138,29 @@ class TestIndustryLeadingFeatures(unittest.TestCase):
         body = json.loads(chk["result"]["content"][0]["text"])
         self.assertTrue(body["ok"])
 
+    def test_user_testing_regressions(self) -> None:
+        import tempfile
+        from archlang.cli import main as cli_main
+        from archlang.formatter import format_document
+
+        # 1. arch init with nested path produces a valid ASCII identifier and passes check
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp) / "my-demo-home"
+            self.assertEqual(cli_main(["init", str(proj)]), 0)
+            self.assertEqual(cli_main(["check", str(proj / "main.arch")]), 0)
+
+        # 2. Unmatched '}' at top level recovers cleanly instead of infinite-looping
+        bad_src = "@version 0.3;\nproject /bad/name {\n  units: mm;\n}\n"
+        diags = DiagnosticBag()
+        parse_source(bad_src, "bad.arch", diags)
+        self.assertTrue(diags.has_errors())
+
+        # 3. Formatter does not duplicate leading comments on top-level EntityDecl
+        src = (EXAMPLES / "minimal_wall.arch").read_text(encoding="utf-8")
+        doc = parse_source(src, "minimal_wall.arch", DiagnosticBag())
+        formatted = format_document(doc)
+        self.assertEqual(formatted.count("// Analytical verification fixture"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

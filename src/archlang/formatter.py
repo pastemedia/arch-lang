@@ -91,10 +91,11 @@ def format_document(doc: Document) -> str:
     lines: list[str] = _format_comments(doc.version_leading_trivia, "")
     lines.append(f"@version {doc.version};")
     for decl in doc.declarations:
-        lines.extend(_format_comments(decl.leading_trivia, ""))
         if isinstance(decl, ImportDecl):
+            lines.extend(_format_comments(decl.leading_trivia, ""))
             lines.append(f'import "{decl.path}" as {decl.alias};')
         elif isinstance(decl, ConstDecl):
+            lines.extend(_format_comments(decl.leading_trivia, ""))
             lines.append(f"let {decl.name} = {_format_expr(decl.value)};")
         elif isinstance(decl, EntityDecl):
             lines.extend(_format_member(decl, 0))

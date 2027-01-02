@@ -135,13 +135,18 @@ def _print_diags(diags: DiagnosticBag, as_json: bool) -> None:
 
 
 def _cmd_init(args: argparse.Namespace) -> int:
+    import re
+
     proj_dir = Path(args.name)
     try:
         proj_dir.mkdir(parents=True, exist_ok=True)
         main_file = proj_dir / "main.arch"
         if not main_file.exists():
-            label = args.name.replace("_", " ").replace("-", " ").title()
-            ident = args.name.replace("-", "_")
+            base = proj_dir.name or "project"
+            label = base.replace("_", " ").replace("-", " ").title()
+            ident = re.sub(r"[^A-Za-z0-9_]", "_", base)
+            if not ident or ident[0].isdigit():
+                ident = f"proj_{ident}"
             main_file.write_text(
                 INIT_TEMPLATE.format(name=ident, label=label), encoding="utf-8"
             )

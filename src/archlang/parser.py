@@ -77,7 +77,7 @@ class Parser:
         )
         return None
 
-    def _sync_to_stmt(self) -> None:
+    def _sync_to_stmt(self, *, consume_rbrace: bool = False) -> None:
         while self._cur().kind not in (
             TokenKind.SEMICOLON,
             TokenKind.RBRACE,
@@ -85,6 +85,8 @@ class Parser:
         ):
             self._advance()
         if self._cur().kind == TokenKind.SEMICOLON:
+            self._advance()
+        elif consume_rbrace and self._cur().kind == TokenKind.RBRACE:
             self._advance()
 
     def parse_document(self) -> Document:
@@ -112,7 +114,7 @@ class Parser:
             if decl is not None:
                 decls.append(decl)
             else:
-                self._sync_to_stmt()
+                self._sync_to_stmt(consume_rbrace=True)
 
         eof_tok = self._cur()
         return Document(

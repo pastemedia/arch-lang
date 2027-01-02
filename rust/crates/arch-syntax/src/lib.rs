@@ -496,6 +496,12 @@ impl<'a> Parser<'a> {
             self.advance();
         }
     }
+    fn sync_top(&mut self) {
+        self.sync();
+        if self.cur().kind == TokenKind::RBrace {
+            self.advance();
+        }
+    }
 
     fn parse_document(&mut self) -> Document {
         let mut version = "0.1".to_string();
@@ -538,12 +544,12 @@ impl<'a> Parser<'a> {
                     if let Some(e) = self.parse_entity() {
                         declarations.push(TopDecl::Entity(e));
                     } else {
-                        self.sync();
+                        self.sync_top();
                     }
                 }
                 _ => {
                     self.diags.push(Diagnostic::error("E1002", format!("Unexpected token '{}' at top level", self.cur().text), Some(self.cur().span.clone())));
-                    self.sync();
+                    self.sync_top();
                 }
             }
         }
