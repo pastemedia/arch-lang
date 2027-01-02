@@ -55,7 +55,7 @@ ENTITY_SCHEMA: dict[str, tuple[set[str], set[str], set[str]]] = {
     "level": (
         {"elevation", "height"},
         {"elevation", "height", "finish_datum", "label"},
-        {"room", "wall", "slab", "column", "beam", "furniture", "space", "layout"},
+        {"room", "wall", "slab", "column", "beam", "roof", "stair", "furniture", "space", "layout"},
     ),
     "room": (
         set(),  # requires either polygon OR (origin + size)
@@ -90,6 +90,16 @@ ENTITY_SCHEMA: dict[str, tuple[set[str], set[str], set[str]]] = {
     "beam": (
         {"start", "end", "width", "depth"},
         {"start", "end", "width", "depth", "elevation", "material", "family", "label"},
+        set(),
+    ),
+    "roof": (
+        {"boundary", "thickness"},
+        {"boundary", "thickness", "roof_type", "slope", "overhang", "parapet_height", "elevation", "material", "label"},
+        set(),
+    ),
+    "stair": (
+        {"origin", "width", "rise", "run", "steps"},
+        {"origin", "width", "rise", "run", "steps", "rotation", "material", "label"},
         set(),
     ),
     "furniture": (
@@ -131,6 +141,7 @@ ENUM_PROPERTIES: dict[str, set[str]] = {
     "alignment": {"center", "left", "right"},
     "swing": {"in_left", "in_right", "out_left", "out_right", "sliding", "none"},
     "hand": {"left", "right"},
+    "roof_type": {"flat", "gable", "hip", "shed"},
     "kind": {"plan", "section", "elevation", "3d"},
     "direction": {"south", "north", "east", "west"},
     "format": {"svg", "dxf", "glb", "ifc", "csv", "json", "pdf"},
@@ -183,12 +194,16 @@ LENGTH_PROPERTIES = {
     "clearance",
     "finish_datum",
     "grid_step",
+    "overhang",
+    "parapet_height",
+    "rise",
+    "run",
 }
 
 COORD_PROPERTIES = {"origin", "size", "start", "end"}
 POLYGON_PROPERTIES = {"boundary", "polygon"}
 AREA_PROPERTIES = {"target_area"}
-ANGLE_PROPERTIES = {"north_angle", "rotation"}
+ANGLE_PROPERTIES = {"north_angle", "rotation", "slope"}
 MONEY_PROPERTIES = {"unit_rate"}
 
 

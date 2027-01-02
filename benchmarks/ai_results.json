@@ -1,0 +1,8 @@
+{
+  "tokenizer_note": "Deterministic regex token proxy; re-run with frozen LLM tokenizer for publication.",
+  "single_property_patch_tokens": 78,
+  "plan_gate_single_property_patch_le_40": false,
+  "room_decl_archlang_tokens": 50,
+  "room_decl_structured_json_tokens": 155,
+  "ratio_json_over_archlang": 3.1
+}

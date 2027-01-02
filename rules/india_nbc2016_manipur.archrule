@@ -1,0 +1,61 @@
+{
+  "schema": "archrule/0.3",
+  "pack_id": "in-nbc2016-manipur-concept-0.4",
+  "jurisdiction": "India / Manipur (NBC 2016 Illustrative Conceptual Pack — Not Statutory Approval)",
+  "edition": "NBC 2016 + Imphal Municipal Reference Draft 0.4",
+  "review_status": "unreviewed_conceptual_requires_licensed_architect",
+  "disclaimer": "Conceptual pre-check only. Verify every clause against the current official NBC 2016 and Manipur/Imphal Municipal Building Bylaws with a licensed architect and structural engineer before construction.",
+  "rules": [
+    {
+      "id": "NBC-HT-01",
+      "title": "Minimum habitable room ceiling height",
+      "check_type": "min_ceiling_height",
+      "min_mm": 2750,
+      "source_clause": "NBC 2016 Part 3, Cl. 12.2.1 (Conceptual reference)"
+    },
+    {
+      "id": "NBC-RM-01",
+      "title": "Minimum habitable room area",
+      "check_type": "min_room_area",
+      "applies_to_uses": ["living", "bedroom", "study"],
+      "min_m2": 9.5,
+      "source_clause": "NBC 2016 Part 3, Cl. 12.2.2 (Conceptual reference)"
+    },
+    {
+      "id": "NBC-KIT-01",
+      "title": "Minimum kitchen floor area",
+      "check_type": "min_room_area",
+      "applies_to_uses": ["kitchen"],
+      "min_m2": 5.0,
+      "source_clause": "NBC 2016 Part 3, Cl. 12.3.1 (Conceptual reference)"
+    },
+    {
+      "id": "NBC-DR-01",
+      "title": "Minimum clear door width",
+      "check_type": "min_door_width",
+      "min_mm": 750,
+      "source_clause": "NBC 2016 Part 3 / Accessibility guideline (Conceptual reference)"
+    },
+    {
+      "id": "NBC-DL-01",
+      "title": "Minimum heuristic daylight glazing ratio",
+      "check_type": "glazing_ratio_heuristic",
+      "min_ratio": 0.10,
+      "source_clause": "NBC 2016 Part 8, Sec. 1 (Heuristic proxy — not annual daylight simulation)"
+    },
+    {
+      "id": "MAN-SEIS-01",
+      "title": "Seismic Zone V ductile detailing & structural certification",
+      "check_type": "manual_review",
+      "source_clause": "IS 1893 (Part 1) / IS 13920 — Manipur Zone V",
+      "message": "MANDATORY: Structural sizing, foundation, seismic bands, and ductile detailing for Zone V MUST be designed and signed off by a qualified structural engineer."
+    },
+    {
+      "id": "MAN-BYLAW-01",
+      "title": "Municipal setbacks, FAR/FSI, ground coverage & fire/MEP review",
+      "check_type": "manual_review",
+      "source_clause": "Manipur / Imphal Municipal Building Bylaws & NBC 2016 Part 4",
+      "message": "MANDATORY: Plot setbacks, FAR/FSI, parking, fire egress, barrier-free access, rainwater harvesting, and MEP drawings require official municipal & specialist review."
+    }
+  ]
+}

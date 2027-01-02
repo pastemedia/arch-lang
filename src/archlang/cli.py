@@ -580,6 +580,14 @@ def main(argv: list[str] | None = None) -> int:
     p_serve.add_argument("--port", type=int, default=8765)
     p_serve.set_defaults(func=_cmd_serve)
 
+    p_mcp = sub.add_parser("mcp", help="Start MCP-compatible JSON-RPC 2.0 AI tool server over stdio")
+    p_mcp.set_defaults(func=_cmd_mcp)
+
+    p_scen = sub.add_parser("scenarios", help="Compare IS-1200 / CPWD wall-material BOQ scenarios (INR)")
+    p_scen.add_argument("file")
+    p_scen.add_argument("--json", action="store_true")
+    p_scen.set_defaults(func=_cmd_scenarios)
+
     args = parser.parse_args(argv)
     return int(args.func(args))
 
@@ -599,6 +607,34 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         pass
     finally:
         srv.server_close()
+    return ExitCode.SUCCESS
+
+
+def _cmd_mcp(args: argparse.Namespace) -> int:
+    from .mcp_server import run_stdio_mcp_server
+
+    return run_stdio_mcp_server()
+
+
+def _cmd_scenarios(args: argparse.Namespace) -> int:
+    from .cost_scenarios import compare_cost_scenarios
+
+    _, _, model, pgeoms, _, diags = _compile_file(Path(args.file))
+    if diags.blocks_export() or not pgeoms:
+        _print_diags(diags, as_json=args.json)
+        return diags.exit_code()
+    qrep = compute_quantities(model, pgeoms[0], diags)
+    out = compare_cost_scenarios(qrep)
+    if args.json:
+        print(json.dumps(out, indent=2))
+    else:
+        print(f"BOQ Scenarios ({out['region']}):")
+        for sc in out["scenarios"]:
+            print(
+                f"  - {sc['label']}: INR {sc['grand_total_inr']:,.2f} "
+                f"(base={sc['base_material_inr']:,.2f}, waste={sc['wastage_inr']:,.2f}, "
+                f"labour={sc['labour_inr']:,.2f}, GST={sc['gst_inr']:,.2f}, cont={sc['contingency_inr']:,.2f})"
+            )
     return ExitCode.SUCCESS
 
 

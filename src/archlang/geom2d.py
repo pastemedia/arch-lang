@@ -107,6 +107,43 @@ class BeamGeom:
 
 
 @dataclass
+class RoofGeom:
+    uid: str
+    name: str
+    roof_type: str
+    thickness_mm: float
+    slope_deg: float
+    overhang_mm: float
+    parapet_height_mm: float
+    elevation_mm: float
+    material: Optional[str]
+    polygon: Polygon
+    area_m2: float
+
+
+@dataclass
+class StairGeom:
+    uid: str
+    name: str
+    origin_mm: tuple[float, float]
+    width_mm: float
+    rise_mm: float
+    run_mm: float
+    steps: int
+    rotation_deg: float
+    material: Optional[str]
+    polygon: Polygon
+
+    @property
+    def riser_mm(self) -> float:
+        return self.rise_mm / max(1, self.steps)
+
+    @property
+    def tread_mm(self) -> float:
+        return self.run_mm / max(1, self.steps - 1) if self.steps > 1 else self.run_mm
+
+
+@dataclass
 class LevelGeom:
     uid: str
     name: str
@@ -118,6 +155,8 @@ class LevelGeom:
     slabs: list[SlabGeom] = field(default_factory=list)
     columns: list[ColumnGeom] = field(default_factory=list)
     beams: list[BeamGeom] = field(default_factory=list)
+    roofs: list[RoofGeom] = field(default_factory=list)
+    stairs: list[StairGeom] = field(default_factory=list)
     furniture: list[FurnitureGeom] = field(default_factory=list)
     wall_union_footprint: Optional[Polygon] = None  # Polygon or MultiPolygon
     wall_overlap_area_m2: float = 0.0
@@ -249,6 +288,16 @@ def _build_level(level: ResolvedEntity, diags: DiagnosticBag) -> LevelGeom:
             if bgeom is not None:
                 lgeom.beams.append(bgeom)
                 all_polys.append(bgeom.footprint)
+        elif child.kind == "roof":
+            rfgeom = _build_roof(child, height_mm, diags)
+            if rfgeom is not None:
+                lgeom.roofs.append(rfgeom)
+                all_polys.append(rfgeom.polygon)
+        elif child.kind == "stair":
+            stgeom = _build_stair(child, diags)
+            if stgeom is not None:
+                lgeom.stairs.append(stgeom)
+                all_polys.append(stgeom.polygon)
         elif child.kind == "furniture":
             fgeom = _build_furniture(child, diags)
             if fgeom is not None:
@@ -327,11 +376,16 @@ def _build_slab(slab: ResolvedEntity, diags: DiagnosticBag) -> Optional[SlabGeom
     thick = slab.properties.get("thickness")
     if not pts or not isinstance(thick, Quantity):
         return None
-    poly = Polygon([_coord_to_mm(pt) for pt in pts])
+    holes_raw = slab.properties.get("holes") or []
+    hole_rings = []
+    for hr in holes_raw:
+        if isinstance(hr, list) and len(hr) >= 3:
+            hole_rings.append([_coord_to_mm(pt) for pt in hr])
+    poly = Polygon([_coord_to_mm(pt) for pt in pts], holes=hole_rings or None)
     if not poly.is_valid or poly.is_empty or poly.area <= 1e-6:
         diags.error(
             "E3101",
-            f"Slab '{slab.name}' has an invalid or self-intersecting boundary polygon",
+            f"Slab '{slab.name}' has an invalid or self-intersecting boundary polygon (check holes)",
             slab.property_spans.get("boundary", slab.span),
             object_id=slab.uid,
         )
@@ -344,6 +398,96 @@ def _build_slab(slab: ResolvedEntity, diags: DiagnosticBag) -> Optional[SlabGeom
         polygon=poly,
         area_m2=poly.area / 1_000_000.0,
     )
+
+
+def _build_roof(
+    roof: ResolvedEntity, default_elev_mm: float, diags: DiagnosticBag
+) -> Optional[RoofGeom]:
+    pts = roof.properties.get("boundary")
+    thick = roof.properties.get("thickness")
+    if not pts or not isinstance(thick, Quantity):
+        return None
+    poly = Polygon([_coord_to_mm(pt) for pt in pts])
+    if not poly.is_valid or poly.is_empty or poly.area <= 1e-6:
+        diags.error(
+            "E3101",
+            f"Roof '{roof.name}' has an invalid boundary polygon",
+            roof.property_spans.get("boundary", roof.span),
+            object_id=roof.uid,
+        )
+        return None
+    overhang_q = roof.properties.get("overhang")
+    overhang_mm = overhang_q.to_mm() if isinstance(overhang_q, Quantity) else 0.0
+    if overhang_mm > 0:
+        poly = poly.buffer(overhang_mm, join_style=2)  # mitre join for architectural eaves
+    parapet_q = roof.properties.get("parapet_height")
+    slope_q = roof.properties.get("slope")
+    elev_q = roof.properties.get("elevation")
+    return RoofGeom(
+        uid=roof.uid,
+        name=roof.name,
+        roof_type=roof.properties.get("roof_type", "flat"),
+        thickness_mm=thick.to_mm(),
+        slope_deg=slope_q.to_deg() if isinstance(slope_q, Quantity) else 0.0,
+        overhang_mm=overhang_mm,
+        parapet_height_mm=parapet_q.to_mm() if isinstance(parapet_q, Quantity) else 0.0,
+        elevation_mm=elev_q.to_mm() if isinstance(elev_q, Quantity) else default_elev_mm,
+        material=roof.properties.get("material"),
+        polygon=poly,
+        area_m2=poly.area / 1_000_000.0,
+    )
+
+
+def _build_stair(stair: ResolvedEntity, diags: DiagnosticBag) -> Optional[StairGeom]:
+    origin = stair.properties.get("origin")
+    wq = stair.properties.get("width")
+    rise_q = stair.properties.get("rise")
+    run_q = stair.properties.get("run")
+    steps_raw = stair.properties.get("steps")
+    if not origin or not isinstance(wq, Quantity) or not isinstance(rise_q, Quantity) or not isinstance(run_q, Quantity) or steps_raw is None:
+        return None
+    ox, oy = _coord_to_mm(origin)
+    w_mm = wq.to_mm()
+    rise_mm = rise_q.to_mm()
+    run_mm = run_q.to_mm()
+    steps = int(steps_raw)
+    if w_mm <= 0 or rise_mm <= 0 or run_mm <= 0 or steps < 2:
+        diags.error(
+            "E3101",
+            f"Stair '{stair.name}' requires positive width/rise/run and steps >= 2",
+            stair.span,
+            object_id=stair.uid,
+        )
+        return None
+    rot_q = stair.properties.get("rotation")
+    rot_deg = rot_q.to_deg() if isinstance(rot_q, Quantity) else 0.0
+    poly = _make_rect_poly(ox, oy, run_mm, w_mm)
+    if abs(rot_deg) > 1e-6:
+        from shapely.affinity import rotate as _rotate_poly
+
+        poly = _rotate_poly(poly, rot_deg, origin=(ox, oy))
+    st = StairGeom(
+        uid=stair.uid,
+        name=stair.name,
+        origin_mm=(ox, oy),
+        width_mm=w_mm,
+        rise_mm=rise_mm,
+        run_mm=run_mm,
+        steps=steps,
+        rotation_deg=rot_deg,
+        material=stair.properties.get("material"),
+        polygon=poly,
+    )
+    # NBC 2016 comfort & safety heuristic checks (conceptual warning only)
+    if st.riser_mm > 190.0 or st.tread_mm < 250.0:
+        diags.warning(
+            "W3301",
+            f"Stair '{stair.name}' riser ({st.riser_mm:.1f}mm) or tread ({st.tread_mm:.1f}mm) "
+            f"outside typical residential guideline (R<=190mm, T>=250mm; verify NBC 2016)",
+            stair.span,
+            object_id=stair.uid,
+        )
+    return st
 
 
 def _build_column(

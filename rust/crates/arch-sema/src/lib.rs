@@ -11,7 +11,7 @@ const SUPPORTED_VERSIONS: &[&str] = &["0.1", "0.2", "0.3"];
 fn allowed_children(kind: &str) -> &'static [&'static str] {
     match kind {
         "project" => &["site", "level", "material", "view", "export"],
-        "level" => &["room", "wall", "slab", "column", "beam", "furniture", "space", "layout"],
+        "level" => &["room", "wall", "slab", "column", "beam", "roof", "stair", "furniture", "space", "layout"],
         "wall" => &["door", "window"],
         _ => &[],
     }
@@ -21,7 +21,7 @@ fn known_entity(kind: &str) -> bool {
     matches!(
         kind,
         "project" | "site" | "level" | "room" | "wall" | "door" | "window"
-            | "slab" | "column" | "beam" | "furniture" | "material"
+            | "slab" | "column" | "beam" | "roof" | "stair" | "furniture" | "material"
             | "view" | "export" | "space" | "layout"
     )
 }
@@ -156,6 +156,7 @@ fn check_entity(e: &EntityDecl, prefix: &str, all_paths: &mut Vec<String>, diags
         wall_len_mm = Some(((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt());
     }
     if let (Some(wl), Some(wh)) = (wall_len_mm, wall_ht_mm) {
+        let mut intervals: Vec<(f64, f64, String)> = Vec::new();
         for m in &e.members {
             if let Member::Entity(op) = m {
                 if op.kind == "door" || op.kind == "window" {
@@ -179,6 +180,17 @@ fn check_entity(e: &EntityDecl, prefix: &str, all_paths: &mut Vec<String>, diags
                             format!("{} '{}' exceeds host wall '{}' bounds", op.kind, op.name, e.name),
                             Some(op.span.clone()),
                         ));
+                    } else {
+                        for (ps, pe, pn) in &intervals {
+                            if off < *pe - 1e-6 && (off + wid) > *ps + 1e-6 {
+                                diags.push(Diagnostic::error(
+                                    "E3004",
+                                    format!("{} '{}' overlaps '{}' on host wall '{}'", op.kind, op.name, pn, e.name),
+                                    Some(op.span.clone()),
+                                ));
+                            }
+                        }
+                        intervals.push((off, off + wid, op.name.clone()));
                     }
                 }
             }

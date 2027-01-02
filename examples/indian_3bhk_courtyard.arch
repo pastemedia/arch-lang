@@ -1,0 +1,80 @@
+@version 0.3;
+
+// Vernacular Indian 3BHK courtyard home showcasing roofs, stairs, columns, beams, and slab holes.
+project indian_3bhk_courtyard {
+  label: "3BHK Courtyard Home (Conceptual)";
+  units: mm;
+
+  material aac_block {
+    name: "AAC Block Masonry";
+    unit_rate: 5900 INR;
+    rate_unit: m3;
+  }
+
+  material rcc_m25 {
+    name: "RCC M25 Structural";
+    unit_rate: 7200 INR;
+    rate_unit: m3;
+  }
+
+  site plot_01 {
+    boundary: [(0m, 0m), (15m, 0m), (15m, 12m), (0m, 12m)];
+    north_angle: 0deg;
+  }
+
+  level ground {
+    label: "Ground Floor";
+    elevation: 0mm;
+    height: 3000mm;
+
+    slab plinth_slab {
+      boundary: [(0m, 0m), (12m, 0m), (12m, 10m), (0m, 10m)];
+      holes: [[(4m, 3m), (8m, 3m), (8m, 7m), (4m, 7m)]];
+      thickness: 150mm;
+      material: "rcc_m25";
+    }
+
+    column C1 { origin: (0mm, 0mm); size: (300mm, 300mm); height: 3000mm; material: "rcc_m25"; }
+    column C2 { origin: (11700mm, 0mm); size: (300mm, 300mm); height: 3000mm; material: "rcc_m25"; }
+    column C3 { origin: (11700mm, 9700mm); size: (300mm, 300mm); height: 3000mm; material: "rcc_m25"; }
+    column C4 { origin: (0mm, 9700mm); size: (300mm, 300mm); height: 3000mm; material: "rcc_m25"; }
+
+    beam B_south { start: (0mm, 150mm); end: (12000mm, 150mm); width: 230mm; depth: 450mm; material: "rcc_m25"; }
+    beam B_north { start: (0mm, 9850mm); end: (12000mm, 9850mm); width: 230mm; depth: 450mm; material: "rcc_m25"; }
+
+    room living { origin: (0mm, 0mm); size: (4000mm, 5000mm); use: living; }
+    room courtyard { origin: (4000mm, 3000mm); size: (4000mm, 4000mm); use: verandah; }
+    room kitchen { origin: (0mm, 5000mm); size: (4000mm, 5000mm); use: kitchen; }
+    room bedroom1 { origin: (8000mm, 0mm); size: (4000mm, 5000mm); use: bedroom; }
+    room bedroom2 { origin: (8000mm, 5000mm); size: (4000mm, 5000mm); use: bedroom; }
+
+    wall W_south {
+      start: (0mm, 0mm); end: (12000mm, 0mm); thickness: 230mm; height: 3000mm; material: "aac_block";
+      door D_main { offset: 1500mm; width: 1050mm; height: 2100mm; swing: in_left; }
+      window X_s1 { offset: 9000mm; width: 1800mm; height: 1200mm; sill: 900mm; }
+    }
+    wall W_east { start: (12000mm, 0mm); end: (12000mm, 10000mm); thickness: 230mm; height: 3000mm; material: "aac_block"; }
+    wall W_north { start: (12000mm, 10000mm); end: (0mm, 10000mm); thickness: 230mm; height: 3000mm; material: "aac_block"; }
+    wall W_west { start: (0mm, 10000mm); end: (0mm, 0mm); thickness: 230mm; height: 3000mm; material: "aac_block"; }
+
+    // Residential stair meeting NBC 2016 comfort heuristic (R=176.5mm <= 190mm, T=262.5mm >= 250mm)
+    stair ST1 {
+      origin: (4000mm, 200mm);
+      width: 1000mm;
+      rise: 3000mm;
+      run: 4200mm;
+      steps: 17;
+      material: "rcc_m25";
+    }
+
+    roof main_roof {
+      boundary: [(0m, 0m), (12m, 0m), (12m, 10m), (0m, 10m)];
+      thickness: 150mm;
+      roof_type: flat;
+      overhang: 600mm;
+      parapet_height: 1000mm;
+      elevation: 3000mm;
+      material: "rcc_m25";
+    }
+  }
+}

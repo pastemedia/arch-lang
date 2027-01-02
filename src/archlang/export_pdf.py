@@ -13,8 +13,18 @@ MM_TO_PT = 72.0 / 25.4
 
 
 def _pdf_escape(text: str) -> str:
+    # Transliterate symbols absent from PDF Type1 Helvetica latin-1 encoding
+    normalized = (
+        text.replace("₹", "Rs.")
+        .replace("²", "2")
+        .replace("³", "3")
+        .replace("—", "-")
+        .replace("–", "-")
+        .replace("×", "x")
+        .replace("°", " deg")
+    )
     return (
-        text.replace("\\", "\\\\")
+        normalized.replace("\\", "\\\\")
         .replace("(", "\\(")
         .replace(")", "\\)")
     )

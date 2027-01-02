@@ -468,6 +468,41 @@ def _rooms_connected(rooms: list[SolvedRoom], min_contact_mm: int = 750) -> bool
     return len(visited) == len(rooms)
 
 
+def solve_layout_alternatives(
+    sem_model: SemanticModel,
+    *,
+    count: int = 3,
+    base_seed: int = 42,
+    timeout_ms: int = 1500,
+    grid_step_mm: int = 200,
+) -> list[SolveResult]:
+    """Generate up to `count` diverse, ranked layout candidates using varied deterministic seeds."""
+    results: list[SolveResult] = []
+    seen_sigs: set[tuple[tuple[str, int, int, int, int], ...]] = set()
+    max_attempts = max(count * 3, 6)
+    for offset in range(max_attempts):
+        if len(results) >= count:
+            break
+        res = solve_layout(
+            sem_model,
+            DiagnosticBag(),
+            seed_override=base_seed + offset * 17,
+            timeout_ms_override=timeout_ms,
+            grid_step_mm=grid_step_mm,
+        )
+        if res.status not in ("OPTIMAL", "FEASIBLE") or not res.rooms:
+            if not results and offset == 0:
+                results.append(res)
+            continue
+        sig = tuple(sorted((r.name, r.x_mm, r.y_mm, r.w_mm, r.h_mm) for r in res.rooms))
+        if sig in seen_sigs:
+            continue
+        seen_sigs.add(sig)
+        results.append(res)
+    results.sort(key=lambda r: (0 if r.is_connected else 1, r.objective_score if r.objective_score is not None else 1e18))
+    return results
+
+
 def _materialize_solved_arch(
     project_ent: ResolvedEntity,
     level_ent: ResolvedEntity,

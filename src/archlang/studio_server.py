@@ -93,6 +93,47 @@ def create_studio_server(arch_file: Path, host: str = "127.0.0.1", port: int = 8
                 qrep = compute_quantities(model, pg, diags)
                 rrep = evaluate_rule_pack(pg)
                 html_str = export_studio_html(pg, ir, qrep, rrep, diags, session.source)
+                live_bar = """
+<div id="live-patch-bar" style="position:fixed;bottom:0;left:0;right:0;background:#0f172a;color:#e2e8f0;padding:8px 14px;display:flex;gap:8px;align-items:center;font:12px system-ui,sans-serif;border-top:1px solid #334155;z-index:9999;">
+  <strong>Live Edit</strong>
+  <span id="lp-rev" style="color:#94a3b8;">rev: ...</span>
+  <input id="lp-target" placeholder="target (e.g. ground.W01.D01)" style="width:190px;padding:4px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:4px;"/>
+  <input id="lp-key" placeholder="key (e.g. width)" style="width:100px;padding:4px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:4px;"/>
+  <input id="lp-num" placeholder="number" style="width:80px;padding:4px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:4px;"/>
+  <input id="lp-unit" value="mm" style="width:52px;padding:4px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:4px;"/>
+  <button onclick="lpRun('preview')" style="padding:4px 10px;background:#334155;color:#fff;border:none;border-radius:4px;cursor:pointer;">Preview</button>
+  <button onclick="lpRun('apply')" style="padding:4px 10px;background:#0284c7;color:#fff;border:none;border-radius:4px;cursor:pointer;">Apply</button>
+  <button onclick="lpUndo()" style="padding:4px 10px;background:#475569;color:#fff;border:none;border-radius:4px;cursor:pointer;">Undo</button>
+  <span id="lp-msg" style="margin-left:auto;color:#38bdf8;"></span>
+</div>
+<script>
+let LP_REV = "";
+async function lpSync(){
+  const r = await fetch('/api/model'); const m = await r.json();
+  LP_REV = m.revision_id;
+  document.getElementById('lp-rev').textContent = 'rev: ' + LP_REV;
+}
+async function lpRun(mode){
+  const patch = {schema:'archpatch/0.1', base_revision:LP_REV, ops:[{
+    op:'set',
+    target:document.getElementById('lp-target').value.trim(),
+    key:document.getElementById('lp-key').value.trim(),
+    value:{number:Number(document.getElementById('lp-num').value), unit:document.getElementById('lp-unit').value.trim()}
+  }]};
+  const r = await fetch('/api/patch/' + mode, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(patch)});
+  const d = await r.json();
+  document.getElementById('lp-msg').textContent = d.ok ? (mode === 'apply' ? 'Applied! Reloading...' : 'Valid diff') : ((d.diagnostics||[])[0]?.message || 'Rejected');
+  if (d.ok && mode === 'apply') location.reload();
+}
+async function lpUndo(){
+  const r = await fetch('/api/undo', {method:'POST', body:'{}'});
+  const d = await r.json();
+  if (d.ok) location.reload();
+}
+lpSync();
+</script>
+"""
+                html_str = html_str.replace("</body>", live_bar + "</body>")
                 body = html_str.encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")

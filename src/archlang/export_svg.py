@@ -8,6 +8,7 @@ dimensions, north arrow, title block, and a 100 mm physical calibration bar.
 from __future__ import annotations
 
 import html
+import math
 from typing import Optional
 
 from shapely.geometry import MultiPolygon, Polygon
@@ -267,6 +268,57 @@ def export_level_svg(
             lines.append(
                 f'    <polygon points="{pts}" fill="none" stroke="#64748b" stroke-width="0.25" stroke-dasharray="1.5,1"/>'
             )
+
+    # Roof dashed overhang outlines
+    for rf in level.roofs:
+        coords = list(rf.polygon.exterior.coords)
+        if len(coords) >= 3:
+            pts = " ".join(f"{tx(x):.2f},{ty(y):.2f}" for x, y in coords[:-1])
+            lines.append(
+                f'    <polygon points="{pts}" fill="none" stroke="#b45309" stroke-width="0.3" stroke-dasharray="2.5,1.5"/>'
+            )
+
+    # Stairs with tread lines
+    for st in level.stairs:
+        coords = list(st.polygon.exterior.coords)
+        if len(coords) >= 3:
+            pts = " ".join(f"{tx(x):.2f},{ty(y):.2f}" for x, y in coords[:-1])
+            lines.append(
+                f'    <polygon points="{pts}" fill="#f1f5f9" stroke="#334155" stroke-width="0.35"/>'
+            )
+            ox, oy = st.origin_mm
+            rad = math.radians(st.rotation_deg)
+            ux, uy = math.cos(rad), math.sin(rad)
+            nx, ny = -uy, ux
+            for k in range(1, st.steps):
+                d = (st.run_mm * k) / st.steps
+                x1, y1 = ox + ux * d, oy + uy * d
+                x2, y2 = x1 + nx * st.width_mm, y1 + ny * st.width_mm
+                lines.append(
+                    f'    <line x1="{tx(x1):.2f}" y1="{ty(y1):.2f}" x2="{tx(x2):.2f}" y2="{ty(y2):.2f}" '
+                    f'stroke="#475569" stroke-width="0.2"/>'
+                )
+
+    # Overall exterior dimension chains (width & depth)
+    if level.walls:
+        dim_y = ty(miny) + 6.5
+        lines.append(
+            f'    <line x1="{tx(minx):.2f}" y1="{dim_y:.2f}" x2="{tx(maxx):.2f}" y2="{dim_y:.2f}" '
+            f'stroke="#475569" stroke-width="0.25"/>'
+        )
+        lines.append(
+            f'    <text x="{(tx(minx) + tx(maxx)) / 2:.2f}" y="{dim_y - 1.0:.2f}" '
+            f'class="cal-label" text-anchor="middle">{(maxx - minx):.0f} mm</text>'
+        )
+        dim_x = tx(minx) - 6.5
+        lines.append(
+            f'    <line x1="{dim_x:.2f}" y1="{ty(miny):.2f}" x2="{dim_x:.2f}" y2="{ty(maxy):.2f}" '
+            f'stroke="#475569" stroke-width="0.25"/>'
+        )
+        lines.append(
+            f'    <text x="{dim_x - 1.2:.2f}" y="{(ty(miny) + ty(maxy)) / 2:.2f}" '
+            f'class="cal-label" text-anchor="middle" transform="rotate(-90 {dim_x - 1.2:.2f} {(ty(miny) + ty(maxy)) / 2:.2f})">{(maxy - miny):.0f} mm</text>'
+        )
 
     heading = title or f"{pgeom.project_label} — {lvl_title} {suffix}"
     lines.append(

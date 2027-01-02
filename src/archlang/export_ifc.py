@@ -186,7 +186,49 @@ def export_project_ifc(pgeom: ProjectGeom) -> str:
             )
             contained.append(b_id)
 
-        # Walls -> IFCWALLSTANDARDCASE + hosted openings/doors/windows
+        # Roofs -> IFCROOF
+        for rf in lvl.roofs:
+            coords = list(rf.polygon.exterior.coords)
+            if len(coords) >= 4 and coords[0] == coords[-1]:
+                coords = coords[:-1]
+            rf_pt = sb.add(f"IFCCARTESIANPOINT((0.,0.,{rf.elevation_mm:.3f}))")
+            rf_ax = sb.add(f"IFCAXIS2PLACEMENT3D(#{rf_pt},#{dir_z},#{dir_x})")
+            rf_place = sb.add(f"IFCLOCALPLACEMENT(#{storey_place},#{rf_ax})")
+            pt_ids = [sb.add(f"IFCCARTESIANPOINT(({x:.3f},{y:.3f}))") for x, y in coords]
+            pt_ids.append(pt_ids[0])
+            pline = sb.add(f"IFCPOLYLINE(({','.join(f'#{i}' for i in pt_ids)}))")
+            prof = sb.add(f"IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#{pline})")
+            solid = sb.add(f"IFCEXTRUDEDAREASOLID(#{prof},#{wcs},#{dir_z},{rf.thickness_mm:.3f})")
+            srep = sb.add(f"IFCSHAPEREPRESENTATION(#{body_subctx},'Body','SweptSolid',(#{solid}))")
+            prep = sb.add(f"IFCPRODUCTDEFINITIONSHAPE($,$,(#{srep}))")
+            rf_type = {
+                "flat": ".FLAT_ROOF.",
+                "gable": ".GABLE_ROOF.",
+                "hip": ".HIP_ROOF.",
+                "shed": ".SHED_ROOF.",
+            }.get(rf.roof_type, ".FLAT_ROOF.")
+            rf_id = sb.add(
+                f"IFCROOF('{uuid_to_ifc_guid(rf.uid)}',$,'{_esc(rf.name)}',$,$,#{rf_place},#{prep},$,{rf_type})"
+            )
+            contained.append(rf_id)
+
+        # Stairs -> IFCSTAIR
+        for st in lvl.stairs:
+            rad = math.radians(st.rotation_deg)
+            st_dir = sb.add(f"IFCDIRECTION(({math.cos(rad):.6f},{math.sin(rad):.6f},0.))")
+            st_pt = sb.add(f"IFCCARTESIANPOINT(({st.origin_mm[0] + st.run_mm / 2.0:.3f},{st.origin_mm[1] + st.width_mm / 2.0:.3f},0.))")
+            st_ax = sb.add(f"IFCAXIS2PLACEMENT3D(#{st_pt},#{dir_z},#{st_dir})")
+            st_place = sb.add(f"IFCLOCALPLACEMENT(#{storey_place},#{st_ax})")
+            st_prof = sb.add(f"IFCRECTANGLEPROFILEDEF(.AREA.,$,$,{st.run_mm:.3f},{st.width_mm:.3f})")
+            st_solid = sb.add(f"IFCEXTRUDEDAREASOLID(#{st_prof},#{wcs},#{dir_z},{st.rise_mm:.3f})")
+            st_srep = sb.add(f"IFCSHAPEREPRESENTATION(#{body_subctx},'Body','SweptSolid',(#{st_solid}))")
+            st_prep = sb.add(f"IFCPRODUCTDEFINITIONSHAPE($,$,(#{st_srep}))")
+            st_id = sb.add(
+                f"IFCSTAIR('{uuid_to_ifc_guid(st.uid)}',$,'{_esc(st.name)}',$,$,#{st_place},#{st_prep},$,.STRAIGHT_RUN_STAIR.)"
+            )
+            contained.append(st_id)
+
+        # Walls -> IFCWALLSTANDARDCASE + hosted openings/doors/windows + Qto_WallBaseQuantities + IFCMATERIAL
         for w in lvl.walls:
             dx = w.end_mm[0] - w.start_mm[0]
             dy = w.end_mm[1] - w.start_mm[1]
@@ -216,6 +258,27 @@ def export_project_ifc(pgeom: ProjectGeom) -> str:
                 f"IFCWALLSTANDARDCASE('{uuid_to_ifc_guid(w.uid)}',$,'{_esc(w.name)}',$,$,#{w_place},#{prep},$,.STANDARD.)"
             )
             contained.append(w_id)
+
+            # Attach Qto_WallBaseQuantities (GrossVolume / NetVolume / Length / Height / Width)
+            gross_m3 = (w.length_mm / 1000.0) * (w.height_mm / 1000.0) * (w.thickness_mm / 1000.0)
+            op_m3 = sum((o.width_mm / 1000.0) * (o.height_mm / 1000.0) * (w.thickness_mm / 1000.0) for o in w.openings)
+            net_m3 = max(0.0, gross_m3 - op_m3)
+            q_len = sb.add(f"IFCQUANTITYLENGTH('Length',$,$,{w.length_mm:.3f},$)")
+            q_ht = sb.add(f"IFCQUANTITYLENGTH('Height',$,$,{w.height_mm:.3f},$)")
+            q_wid = sb.add(f"IFCQUANTITYLENGTH('Width',$,$,{w.thickness_mm:.3f},$)")
+            q_gv = sb.add(f"IFCQUANTITYVOLUME('GrossVolume',$,$,{gross_m3:.6f},$)")
+            q_nv = sb.add(f"IFCQUANTITYVOLUME('NetVolume',$,$,{net_m3:.6f},$)")
+            qto = sb.add(
+                f"IFCELEMENTQUANTITY('{uuid_to_ifc_guid(str(uuid.uuid5(uuid.UUID(w.uid), 'qto')))}',$,'Qto_WallBaseQuantities',$,'ArchLang',(#{q_len},#{q_ht},#{q_wid},#{q_gv},#{q_nv}))"
+            )
+            sb.add(
+                f"IFCRELDEFINESBYPROPERTIES('{uuid_to_ifc_guid(str(uuid.uuid5(uuid.UUID(w.uid), 'rel_qto')))}',$,$,$,(#{w_id}),#{qto})"
+            )
+            if w.material:
+                mat_id = sb.add(f"IFCMATERIAL('{_esc(w.material)}',$,$)")
+                sb.add(
+                    f"IFCRELASSOCIATESMATERIAL('{uuid_to_ifc_guid(str(uuid.uuid5(uuid.UUID(w.uid), 'rel_mat')))}',$,$,$,(#{w_id}),#{mat_id})"
+                )
 
             for o in w.openings:
                 op_pt = sb.add(

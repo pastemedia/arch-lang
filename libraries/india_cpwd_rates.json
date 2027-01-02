@@ -1,0 +1,39 @@
+{
+  "schema": "archrates/0.1",
+  "region": "India / NE Region Conceptual Reference (Illustrative Only)",
+  "standard": "IS-1200 / CPWD-aligned conceptual masonry comparison",
+  "effective_date": "2027-01-01",
+  "disclaimer": "Illustrative conceptual rates in INR for scenario comparison only. Obtain current local supplier/contractor quotes before tender.",
+  "scenarios": [
+    {
+      "id": "red_brick_traditional",
+      "label": "First-Class Red Clay Brick Masonry",
+      "wall_rate_inr_per_m3": 6800.0,
+      "wastage_pct": 5.0,
+      "labour_pct": 18.0,
+      "gst_pct": 18.0,
+      "contingency_pct": 5.0,
+      "provenance": "Conceptual NE India residential planning benchmark (not a vendor quote)"
+    },
+    {
+      "id": "aac_block_lightweight",
+      "label": "AAC Lightweight Concrete Block (Seismic-Friendly)",
+      "wall_rate_inr_per_m3": 5900.0,
+      "wastage_pct": 3.0,
+      "labour_pct": 14.0,
+      "gst_pct": 18.0,
+      "contingency_pct": 5.0,
+      "provenance": "Conceptual seismic-region lightweight walling alternative (lower dead load)"
+    },
+    {
+      "id": "fly_ash_brick",
+      "label": "Fly-Ash Cement Brick Masonry",
+      "wall_rate_inr_per_m3": 6100.0,
+      "wastage_pct": 4.0,
+      "labour_pct": 17.0,
+      "gst_pct": 18.0,
+      "contingency_pct": 5.0,
+      "provenance": "Conceptual eco-brick planning alternative"
+    }
+  ]
+}
