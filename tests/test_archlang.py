@@ -521,10 +521,12 @@ class TestArchLangConformance(unittest.TestCase):
         """
         _, _, pgeoms, _, diags = _compile(src)
         self.assertFalse(diags.has_errors(), diags.to_list())
+        from archlang import __version__
+
         ifc = export_project_ifc(pgeoms[0])
         self.assertIn("IFCSLAB(", ifc)
         self.assertIn("IFCARBITRARYCLOSEDPROFILEDEF", ifc)
-        self.assertIn("ArchLang v0.3.0", ifc)
+        self.assertIn(f"ArchLang v{__version__}", ifc)
         self.assertIn("IFCCARTESIANPOINT((2000.000,100.000))", ifc)
 
     def test_32_forward_ref_and_leading_version_comment(self) -> None:

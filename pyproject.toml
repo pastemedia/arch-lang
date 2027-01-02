@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "archlang"
-version = "0.3.0"
-description = "ArchLang v0.3 — Deterministic Architectural DSL, Compiler, CP-SAT Solver, IFC4/CAD Exporters, Rule Engine & ArchStudio"
+version = "0.4.0"
+description = "ArchLang v0.4 — Deterministic Architectural DSL, Compiler, CP-SAT Solver, MEP/Safety Pre-Checks, IFC4/CAD Exporters, MCP Server & ArchStudio"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
