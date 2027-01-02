@@ -11,7 +11,11 @@ const SUPPORTED_VERSIONS: &[&str] = &["0.1", "0.2", "0.3"];
 fn allowed_children(kind: &str) -> &'static [&'static str] {
     match kind {
         "project" => &["site", "level", "material", "view", "export"],
-        "level" => &["room", "wall", "slab", "column", "beam", "roof", "stair", "furniture", "space", "layout"],
+        "level" => &[
+            "room", "wall", "slab", "column", "beam", "roof", "stair",
+            "footing", "water_tank", "plumbing_run", "elec_panel", "elec_circuit", "fire_device",
+            "furniture", "space", "layout",
+        ],
         "wall" => &["door", "window"],
         _ => &[],
     }
@@ -21,8 +25,9 @@ fn known_entity(kind: &str) -> bool {
     matches!(
         kind,
         "project" | "site" | "level" | "room" | "wall" | "door" | "window"
-            | "slab" | "column" | "beam" | "roof" | "stair" | "furniture" | "material"
-            | "view" | "export" | "space" | "layout"
+            | "slab" | "column" | "beam" | "roof" | "stair"
+            | "footing" | "water_tank" | "plumbing_run" | "elec_panel" | "elec_circuit" | "fire_device"
+            | "furniture" | "material" | "view" | "export" | "space" | "layout"
     )
 }
 

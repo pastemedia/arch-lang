@@ -23,6 +23,8 @@ class DimKind(str, Enum):
     TEMPERATURE = "temperature"
     MONEY = "money"
     SCALAR = "scalar"
+    POWER = "power"
+    CURRENT = "current"
 
 
 # Exact conversion factors to canonical base units:
@@ -34,6 +36,8 @@ class DimKind(str, Enum):
 # - TEMPERATURE -> K
 # - MONEY -> INR (Decimal minor units)
 # - SCALAR -> ratio (1% = 0.01)
+# - POWER -> Watts (W)
+# - CURRENT -> Amperes (A)
 
 UNIT_TABLE: dict[str, tuple[DimKind, Decimal]] = {
     "mm": (DimKind.LENGTH, Decimal("1000")),
@@ -45,12 +49,16 @@ UNIT_TABLE: dict[str, tuple[DimKind, Decimal]] = {
     "m2": (DimKind.AREA, Decimal("1000000000000")),
     "ft2": (DimKind.AREA, Decimal("92903040000")),  # 304800^2 exact
     "m3": (DimKind.VOLUME, Decimal("1")),
+    "L": (DimKind.VOLUME, Decimal("0.001")),
     "deg": (DimKind.ANGLE, Decimal(str(math.pi)) / Decimal("180")),
     "rad": (DimKind.ANGLE, Decimal("1")),
     "kg": (DimKind.MASS, Decimal("1")),
     "K": (DimKind.TEMPERATURE, Decimal("1")),
     "INR": (DimKind.MONEY, Decimal("1")),
     "%": (DimKind.SCALAR, Decimal("0.01")),
+    "kW": (DimKind.POWER, Decimal("1000")),
+    "W": (DimKind.POWER, Decimal("1")),
+    "A": (DimKind.CURRENT, Decimal("1")),
 }
 
 # Longest-match unit tokens for lexer

@@ -168,6 +168,36 @@ project g3_residential_apartment {
     }
     wall W_plumb_e { start: (3000mm, 9600mm); end: (3000mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block"; }
     wall W_elec_w  { start: (7000mm, 6200mm); end: (7000mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block"; }
+
+    // Conceptual isolated footings under stilt columns (soil bearing design required)
+    footing F_A1 { origin: (0mm, 0mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
+    footing F_B1 { origin: (4850mm, 0mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
+    footing F_C1 { origin: (9700mm, 0mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
+    footing F_A4 { origin: (0mm, 11550mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
+    footing F_B4 { origin: (4850mm, 11550mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
+    footing F_C4 { origin: (9700mm, 11550mm); size: (1500mm, 1500mm); depth: 450mm; material: "rcc_m25"; }
+
+    // Plumbing: underground sump + supply & sloped drainage runs
+    water_tank sump_main { origin: (1000mm, 10200mm); capacity: 6000L; tank_type: sump; material: "rcc_m25"; }
+    plumbing_run P_supply_riser { start: (1200mm, 10400mm); end: (4200mm, 8600mm); diameter: 40mm; system: supply; }
+    plumbing_run P_soil_main { start: (4200mm, 8600mm); end: (0mm, 11800mm); diameter: 110mm; system: soil; slope_pct: 2; }
+    plumbing_run P_waste_main { start: (1200mm, 10400mm); end: (0mm, 11000mm); diameter: 75mm; system: waste; slope_pct: 2; }
+
+    // Electrical: LT main panel with earthing + balanced 3-phase circuits + EV charger
+    elec_panel LT_MAIN { origin: (8000mm, 6800mm); panel_type: lt_main; earthing: true; rated_current: 100A; }
+    elec_circuit C_f1_ac { load: 3.5kW; breaker: 25A; phase: R; circuit_type: ac; }
+    elec_circuit C_f2_ac { load: 3.5kW; breaker: 25A; phase: Y; circuit_type: ac; }
+    elec_circuit C_f3_ac { load: 3.5kW; breaker: 25A; phase: B; circuit_type: ac; }
+    elec_circuit C_kitchen { load: 3.0kW; breaker: 20A; phase: R; circuit_type: kitchen; }
+    elec_circuit C_lighting { load: 2.0kW; breaker: 16A; phase: Y; circuit_type: lighting; }
+    elec_circuit C_ev_stilt { load: 7.4kW; breaker: 32A; phase: three_phase; circuit_type: ev_charger; }
+    elec_circuit C_pump { load: 1.5kW; breaker: 16A; phase: B; circuit_type: pump; }
+
+    // Emergency & fire devices (Stilt)
+    fire_device FD_s_ext { origin: (2600mm, 6800mm); device_type: extinguisher; }
+    fire_device FD_s_smk { origin: (4500mm, 7200mm); device_type: smoke_detector; }
+    fire_device FD_s_exit { origin: (4500mm, 11800mm); device_type: exit_sign; }
+    fire_device FD_s_hyd { origin: (500mm, 6600mm); device_type: wet_riser; }
   }
 
   // ===========================================================================
@@ -239,6 +269,10 @@ project g3_residential_apartment {
     furniture f1_bed_m { asset: "queen_bed"; origin: (7400mm, 900mm); size: (1800mm, 2100mm); height: 550mm; }
     furniture f1_bed_2 { asset: "queen_bed"; origin: (500mm, 9400mm); size: (1800mm, 2100mm); height: 550mm; }
     furniture f1_bed_3 { asset: "queen_bed"; origin: (7600mm, 9400mm); size: (1800mm, 2100mm); height: 550mm; }
+
+    fire_device FD_f1_ext { origin: (4400mm, 8400mm); device_type: extinguisher; }
+    fire_device FD_f1_smk { origin: (2600mm, 2400mm); device_type: smoke_detector; }
+    fire_device FD_f1_exit { origin: (3600mm, 9600mm); device_type: exit_sign; }
   }
 
   // ===========================================================================
@@ -288,6 +322,10 @@ project g3_residential_apartment {
       door D2_mstr { offset: 2200mm; width: 900mm; height: 2100mm; swing: in_left; }
     }
     stair ST_f2 { origin: (3000mm, 9600mm); width: 1200mm; rise: 3000mm; run: 4200mm; steps: 17; material: "rcc_m25"; }
+
+    fire_device FD_f2_ext { origin: (4400mm, 8400mm); device_type: extinguisher; }
+    fire_device FD_f2_smk { origin: (2600mm, 2400mm); device_type: smoke_detector; }
+    fire_device FD_f2_exit { origin: (3600mm, 9600mm); device_type: exit_sign; }
   }
 
   // ===========================================================================
@@ -347,5 +385,10 @@ project g3_residential_apartment {
       elevation: 3000mm;
       material: "rcc_m25";
     }
+
+    water_tank oht_terrace { origin: (1000mm, 10200mm); capacity: 4000L; tank_type: oht; elevation: 3000mm; material: "rcc_m25"; }
+    fire_device FD_f3_ext { origin: (4400mm, 8400mm); device_type: extinguisher; }
+    fire_device FD_f3_smk { origin: (2600mm, 2400mm); device_type: smoke_detector; }
+    fire_device FD_f3_exit { origin: (3600mm, 9600mm); device_type: exit_sign; }
   }
 }

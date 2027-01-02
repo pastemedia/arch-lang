@@ -18,6 +18,8 @@ pub enum DimKind {
     Temperature,
     Money,
     Scalar,
+    Power,
+    Current,
 }
 
 impl DimKind {
@@ -31,6 +33,8 @@ impl DimKind {
             DimKind::Temperature => "temperature",
             DimKind::Money => "money",
             DimKind::Scalar => "scalar",
+            DimKind::Power => "power",
+            DimKind::Current => "current",
         }
     }
 }
@@ -58,8 +62,12 @@ pub const UNITS: &[UnitInfo] = &[
     UnitInfo { name: "ft", kind: DimKind::Length, exact_factor: Some(304_800), float_factor: 304_800.0 },
     UnitInfo { name: "m2", kind: DimKind::Area, exact_factor: Some(1_000_000_000_000), float_factor: 1e12 },
     UnitInfo { name: "m3", kind: DimKind::Volume, exact_factor: None, float_factor: 1.0 },
+    UnitInfo { name: "kW", kind: DimKind::Power, exact_factor: None, float_factor: 1000.0 },
     UnitInfo { name: "kg", kind: DimKind::Mass, exact_factor: None, float_factor: 1.0 },
     UnitInfo { name: "m", kind: DimKind::Length, exact_factor: Some(1_000_000), float_factor: 1_000_000.0 },
+    UnitInfo { name: "L", kind: DimKind::Volume, exact_factor: None, float_factor: 0.001 },
+    UnitInfo { name: "W", kind: DimKind::Power, exact_factor: None, float_factor: 1.0 },
+    UnitInfo { name: "A", kind: DimKind::Current, exact_factor: None, float_factor: 1.0 },
     UnitInfo { name: "K", kind: DimKind::Temperature, exact_factor: None, float_factor: 1.0 },
     UnitInfo { name: "%", kind: DimKind::Scalar, exact_factor: None, float_factor: 0.01 },
 ];

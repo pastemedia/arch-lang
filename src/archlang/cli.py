@@ -593,8 +593,36 @@ def main(argv: list[str] | None = None) -> int:
     p_scen.add_argument("--json", action="store_true")
     p_scen.set_defaults(func=_cmd_scenarios)
 
+    p_eng = sub.add_parser("engineer", help="Run conceptual structure, plumbing, electrical, and fire/emergency pre-checks")
+    p_eng.add_argument("file")
+    p_eng.add_argument("--json", action="store_true")
+    p_eng.set_defaults(func=_cmd_engineer)
+
     args = parser.parse_args(argv)
     return int(args.func(args))
+
+
+def _cmd_engineer(args: argparse.Namespace) -> int:
+    from .engineering import evaluate_engineering
+
+    _, _, model, _, _, diags = _compile_file(Path(args.file))
+    if diags.has_errors():
+        _print_diags(diags, as_json=args.json)
+        return diags.exit_code()
+    rep = evaluate_engineering(model)
+    if args.json:
+        print(json.dumps(rep, indent=2))
+    else:
+        s = rep["summary"]
+        print(
+            f"Engineering Pre-Check (Conceptual Only): footings={s['footings']} | cols={s['columns']} | "
+            f"water={s['water_storage_litres']:.0f}L (demand ~{s['estimated_daily_demand_litres']:.0f}L/day) | "
+            f"load={s['connected_load_kw']:.2f}kW (~{s['estimated_demand_kw_65pct']:.2f}kW @ 0.65) | "
+            f"fire_devices={s['fire_devices']}"
+        )
+        for f in rep["findings"]:
+            print(f"  [{f['status']:13s}] {f['code']} ({f['discipline']}): {f['message']}")
+    return ExitCode.SUCCESS
 
 
 def _cmd_serve(args: argparse.Namespace) -> int:

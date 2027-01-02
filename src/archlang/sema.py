@@ -55,7 +55,41 @@ ENTITY_SCHEMA: dict[str, tuple[set[str], set[str], set[str]]] = {
     "level": (
         {"elevation", "height"},
         {"elevation", "height", "finish_datum", "label"},
-        {"room", "wall", "slab", "column", "beam", "roof", "stair", "furniture", "space", "layout"},
+        {
+            "room", "wall", "slab", "column", "beam", "roof", "stair",
+            "footing", "water_tank", "plumbing_run", "elec_panel", "elec_circuit", "fire_device",
+            "furniture", "space", "layout",
+        },
+    ),
+    "footing": (
+        {"origin", "size", "depth"},
+        {"origin", "size", "depth", "material", "label"},
+        set(),
+    ),
+    "water_tank": (
+        {"origin", "capacity", "tank_type"},
+        {"origin", "capacity", "tank_type", "elevation", "material", "label"},
+        set(),
+    ),
+    "plumbing_run": (
+        {"start", "end", "diameter", "system"},
+        {"start", "end", "diameter", "system", "slope_pct", "material", "label"},
+        set(),
+    ),
+    "elec_panel": (
+        {"origin", "panel_type"},
+        {"origin", "panel_type", "earthing", "rated_current", "label"},
+        set(),
+    ),
+    "elec_circuit": (
+        {"load", "breaker", "phase"},
+        {"load", "breaker", "phase", "panel", "circuit_type", "label"},
+        set(),
+    ),
+    "fire_device": (
+        {"origin", "device_type"},
+        {"origin", "device_type", "label"},
+        set(),
     ),
     "room": (
         set(),  # requires either polygon OR (origin + size)
@@ -142,6 +176,12 @@ ENUM_PROPERTIES: dict[str, set[str]] = {
     "swing": {"in_left", "in_right", "out_left", "out_right", "sliding", "none"},
     "hand": {"left", "right"},
     "roof_type": {"flat", "gable", "hip", "shed"},
+    "tank_type": {"sump", "oht", "septic", "rwh"},
+    "system": {"supply", "waste", "soil", "vent", "rainwater", "fire_riser"},
+    "panel_type": {"lt_main", "sub_db", "ev_db", "ups_db"},
+    "phase": {"R", "Y", "B", "three_phase"},
+    "circuit_type": {"lighting", "socket", "ac", "geyser", "kitchen", "ev_charger", "pump", "lift"},
+    "device_type": {"extinguisher", "smoke_detector", "heat_detector", "hydrant", "wet_riser", "exit_sign", "emergency_light", "manual_call_point"},
     "kind": {"plan", "section", "elevation", "3d"},
     "direction": {"south", "north", "east", "west"},
     "format": {"svg", "dxf", "glb", "ifc", "csv", "json", "pdf"},
@@ -198,6 +238,7 @@ LENGTH_PROPERTIES = {
     "parapet_height",
     "rise",
     "run",
+    "diameter",
 }
 
 COORD_PROPERTIES = {"origin", "size", "start", "end"}
