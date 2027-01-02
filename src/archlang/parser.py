@@ -9,6 +9,7 @@ from .ast_nodes import (
     BinaryExpr,
     BoolExpr,
     CallExpr,
+    CloneDecl,
     ConstDecl,
     ConstraintDecl,
     Document,
@@ -18,15 +19,18 @@ from .ast_nodes import (
     ImportDecl,
     ListExpr,
     Member,
+    ModuleDecl,
     NumberExpr,
     ParenExpr,
     PropertyDecl,
     QuantityExpr,
     RefExpr,
+    RepeatDecl,
     StringExpr,
     TopDecl,
     TupleExpr,
     UnaryExpr,
+    UseDecl,
 )
 from .diagnostics import DiagnosticBag, Span
 from .lexer import Lexer, Token, TokenKind
@@ -134,6 +138,12 @@ class Parser:
         if k == TokenKind.LET:
             return self._parse_const()
         if k == TokenKind.IDENT:
+            if (
+                self._cur().text == "module"
+                and self._peek(1).kind == TokenKind.IDENT
+                and self._peek(2).kind in (TokenKind.LPAREN, TokenKind.LBRACE)
+            ):
+                return self._parse_module()
             return self._parse_entity()
         self.diags.error(
             "E1002",
@@ -176,6 +186,185 @@ class Parser:
             leading_trivia=kw.leading_trivia,
         )
 
+    def _parse_module(self) -> Optional[ModuleDecl]:
+        kw = self._advance()  # 'module'
+        name_tok = self._expect(TokenKind.IDENT, "module identifier")
+        if not name_tok:
+            return None
+        params: list[tuple[str, Expr | None]] = []
+        if self._cur().kind == TokenKind.LPAREN:
+            self._advance()
+            while self._cur().kind not in (TokenKind.RPAREN, TokenKind.EOF):
+                ptok = self._expect(TokenKind.IDENT, "parameter identifier")
+                if not ptok:
+                    break
+                default_expr: Expr | None = None
+                if self._cur().kind in (TokenKind.COLON, TokenKind.EQ):
+                    self._advance()
+                    default_expr = self._parse_expr()
+                params.append((ptok.text, default_expr))
+                if self._cur().kind == TokenKind.COMMA:
+                    self._advance()
+                else:
+                    break
+            self._expect(TokenKind.RPAREN, "')'")
+        lbrace = self._expect(TokenKind.LBRACE, "'{'")
+        if not lbrace:
+            return None
+        members: list[Member] = []
+        while self._cur().kind not in (TokenKind.RBRACE, TokenKind.EOF):
+            m = self._parse_member()
+            if m is not None:
+                members.append(m)
+            else:
+                self._sync_to_stmt()
+        rbrace = self._expect(TokenKind.RBRACE, "'}'")
+        end_span = rbrace.span if rbrace else self._cur().span
+        return ModuleDecl(
+            name=name_tok.text,
+            params=params,
+            members=members,
+            span=_merge_span(kw.span, end_span),
+            leading_trivia=kw.leading_trivia,
+            closing_trivia=rbrace.leading_trivia if rbrace else (),
+        )
+
+    def _parse_use(self) -> Optional[UseDecl]:
+        kw = self._advance()  # 'use'
+        mod_tok = self._expect(TokenKind.IDENT, "module identifier after 'use'")
+        if not mod_tok:
+            return None
+        alias: str | None = None
+        if self._cur().kind == TokenKind.AS:
+            self._advance()
+            atok = self._expect(TokenKind.IDENT, "alias identifier after 'as'")
+            if atok:
+                alias = atok.text
+        args: list[tuple[str, Expr]] = []
+        if self._cur().kind == TokenKind.LPAREN:
+            self._advance()
+            while self._cur().kind not in (TokenKind.RPAREN, TokenKind.EOF):
+                ktok = self._expect(TokenKind.IDENT, "argument name")
+                if not ktok:
+                    break
+                if self._cur().kind in (TokenKind.COLON, TokenKind.EQ):
+                    self._advance()
+                else:
+                    self._expect(TokenKind.COLON, "':'")
+                vexpr = self._parse_expr()
+                if vexpr is not None:
+                    args.append((ktok.text, vexpr))
+                if self._cur().kind == TokenKind.COMMA:
+                    self._advance()
+                else:
+                    break
+            self._expect(TokenKind.RPAREN, "')'")
+        # Also allow `as alias` after `(args)` for convenience: `use m(x: 0mm) as a;`
+        if alias is None and self._cur().kind == TokenKind.AS:
+            self._advance()
+            atok = self._expect(TokenKind.IDENT, "alias identifier after 'as'")
+            if atok:
+                alias = atok.text
+        semi = self._expect(TokenKind.SEMICOLON, "';'")
+        return UseDecl(
+            module_name=mod_tok.text,
+            alias=alias,
+            args=args,
+            span=_merge_span(kw.span, (semi or mod_tok).span),
+            leading_trivia=kw.leading_trivia,
+        )
+
+    def _parse_clone(self) -> Optional[CloneDecl]:
+        kind_tok = self._advance()
+        name_tok = self._expect(TokenKind.IDENT, f"entity identifier after '{kind_tok.text}'")
+        self._expect(TokenKind.EQ, "'='")
+        clone_kw = self._expect(TokenKind.IDENT, "'clone'")
+        if not name_tok or not clone_kw:
+            return None
+        if clone_kw.text != "clone":
+            self.diags.error("E1002", f"Expected 'clone(...)', found {clone_kw.text!r}", clone_kw.span)
+            return None
+        self._expect(TokenKind.LPAREN, "'('")
+        src_tok = self._expect(TokenKind.IDENT, "source entity identifier in clone(...)")
+        if not src_tok:
+            return None
+        overrides: list[tuple[str, Expr]] = []
+        while self._cur().kind == TokenKind.COMMA:
+            self._advance()
+            if self._cur().kind == TokenKind.RPAREN:
+                break
+            ktok = self._expect(TokenKind.IDENT, "override property key")
+            if not ktok:
+                break
+            if self._cur().kind in (TokenKind.COLON, TokenKind.EQ):
+                self._advance()
+            else:
+                self._expect(TokenKind.COLON, "':'")
+            vexpr = self._parse_expr()
+            if vexpr is not None:
+                overrides.append((ktok.text, vexpr))
+        rparen = self._expect(TokenKind.RPAREN, "')'")
+        extra_members: list[Member] = []
+        closing_trivia: tuple = ()
+        if self._cur().kind == TokenKind.LBRACE:
+            self._advance()
+            while self._cur().kind not in (TokenKind.RBRACE, TokenKind.EOF):
+                m = self._parse_member()
+                if m is not None:
+                    extra_members.append(m)
+                else:
+                    self._sync_to_stmt()
+            rbrace = self._expect(TokenKind.RBRACE, "'}'")
+            end_span = rbrace.span if rbrace else (rparen or src_tok).span
+            closing_trivia = rbrace.leading_trivia if rbrace else ()
+        else:
+            semi = self._expect(TokenKind.SEMICOLON, "';'")
+            end_span = (semi or rparen or src_tok).span
+        return CloneDecl(
+            kind=kind_tok.text,
+            name=name_tok.text,
+            source_name=src_tok.text,
+            overrides=overrides,
+            extra_members=extra_members,
+            span=_merge_span(kind_tok.span, end_span),
+            leading_trivia=kind_tok.leading_trivia,
+            closing_trivia=closing_trivia,
+        )
+
+    def _parse_repeat(self) -> Optional[RepeatDecl]:
+        kw = self._advance()  # 'repeat'
+        var_tok = self._expect(TokenKind.IDENT, "loop variable identifier")
+        in_tok = self._expect(TokenKind.IDENT, "'in'")
+        if not var_tok or not in_tok:
+            return None
+        if in_tok.text != "in":
+            self.diags.error("E1002", f"Expected 'in' after repeat variable, found {in_tok.text!r}", in_tok.span)
+            return None
+        start_expr = self._parse_expr()
+        self._expect(TokenKind.DOTDOT, "'..'")
+        end_expr = self._parse_expr()
+        lbrace = self._expect(TokenKind.LBRACE, "'{'")
+        if start_expr is None or end_expr is None or not lbrace:
+            return None
+        members: list[Member] = []
+        while self._cur().kind not in (TokenKind.RBRACE, TokenKind.EOF):
+            m = self._parse_member()
+            if m is not None:
+                members.append(m)
+            else:
+                self._sync_to_stmt()
+        rbrace = self._expect(TokenKind.RBRACE, "'}'")
+        end_span = rbrace.span if rbrace else lbrace.span
+        return RepeatDecl(
+            var_name=var_tok.text,
+            start_expr=start_expr,
+            end_expr=end_expr,
+            members=members,
+            span=_merge_span(kw.span, end_span),
+            leading_trivia=kw.leading_trivia,
+            closing_trivia=rbrace.leading_trivia if rbrace else (),
+        )
+
     def _parse_entity(self) -> Optional[EntityDecl]:
         kind_tok = self._advance()
         name_tok = self._expect(TokenKind.IDENT, f"entity identifier after '{kind_tok.text}'")
@@ -207,9 +396,23 @@ class Parser:
         if k in (TokenKind.REQUIRE, TokenKind.PREFER):
             return self._parse_constraint()
         if k == TokenKind.IDENT:
+            txt = self._cur().text
             nxt = self._peek().kind
+            nxt2 = self._peek(2).kind
             if nxt == TokenKind.COLON:
                 return self._parse_property()
+            if txt == "module" and nxt == TokenKind.IDENT and nxt2 in (TokenKind.LPAREN, TokenKind.LBRACE):
+                return self._parse_module()
+            if txt == "use" and nxt == TokenKind.IDENT and nxt2 in (
+                TokenKind.AS,
+                TokenKind.LPAREN,
+                TokenKind.SEMICOLON,
+            ):
+                return self._parse_use()
+            if txt == "repeat" and nxt == TokenKind.IDENT and self._peek(2).text == "in":
+                return self._parse_repeat()
+            if nxt == TokenKind.IDENT and nxt2 == TokenKind.EQ:
+                return self._parse_clone()
             if nxt == TokenKind.IDENT:
                 return self._parse_entity()
             self.diags.error(

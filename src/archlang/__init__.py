@@ -1,4 +1,4 @@
-"""ArchLang v0.5 — Deterministic Architectural DSL, Compiler, CP-SAT Solver, MEP Pre-Checks, BIM/CAD Exporters & Studio."""
+"""ArchLang v1.0 — Parametric Architecture-as-Code DSL, Unified Python/Rust/WASM Kernel, CP-SAT v2, 3D FEA, OpenBIM & ArchStudio."""
 
-__version__ = "0.5.0"
-__spec_version__ = "0.3"
+__version__ = "1.0.0"
+__spec_version__ = "1.0"

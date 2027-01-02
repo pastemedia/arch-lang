@@ -65,12 +65,22 @@ class ArchSession:
             "entity_count": len(self.model.by_uid) if self.model else 0,
         }
 
-    def preview_patch(self, patch_obj: dict[str, Any]) -> PatchResult:
+    def preview_patch(self, patch_obj: dict[str, Any] | str) -> PatchResult:
         return preview_patch(self._source, self.filename, patch_obj)
 
-    def commit_patch(self, patch_obj: dict[str, Any]) -> PatchResult:
+    def commit_patch(self, patch_obj: dict[str, Any] | str) -> PatchResult:
         res = preview_patch(self._source, self.filename, patch_obj)
         if res.ok and res.updated_source is not None:
+            self._source = res.updated_source
+            self._history.append(self._source)
+            self._recompile()
+        return res
+
+    def auto_fix(self) -> PatchResult:
+        from .patch import auto_fix_clashes
+
+        res = auto_fix_clashes(self._source, self.filename)
+        if res.ok and res.updated_source is not None and res.updated_source != self._source:
             self._source = res.updated_source
             self._history.append(self._source)
             self._recompile()

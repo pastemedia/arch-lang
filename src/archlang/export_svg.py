@@ -1,8 +1,10 @@
 """Scaled 2D architectural floor plan SVG exporter (Spec §5.4).
 
-Outputs true paper-millimetre SVG with architectural layers, cut walls,
-door swing arcs, window glazing, room labels with net area, exterior
-dimensions, north arrow, title block, and a 100 mm physical calibration bar.
+Outputs true paper-millimetre SVG with architectural layers, structural grids
+with labeled bubbles, cut walls, door swing arcs, window glazing, room labels
+with net area, exterior dimensions, interactive data-target attributes for
+ArchStudio drag-to-patch, north arrow, title block, and a 100 mm physical
+calibration bar.
 """
 
 from __future__ import annotations
@@ -13,7 +15,7 @@ from typing import Optional
 
 from shapely.geometry import MultiPolygon, Polygon
 
-from .geom2d import LevelGeom, ProjectGeom
+from .geom2d import GridGeom, LevelGeom, ProjectGeom
 
 
 def _poly_to_svg_path(poly: Polygon, tx, ty) -> str:
@@ -40,6 +42,13 @@ def _geom_to_paths(geom, tx, ty) -> list[str]:
     if isinstance(geom, MultiPolygon):
         return [_poly_to_svg_path(p, tx, ty) for p in geom.geoms]
     return []
+
+
+def _grid_world_pt(g: GridGeom, lx: float, ly: float) -> tuple[float, float]:
+    rad = math.radians(g.rotation_deg)
+    c, s = math.cos(rad), math.sin(rad)
+    ox, oy = g.origin_mm
+    return (ox + lx * c - ly * s, oy + lx * s + ly * c)
 
 
 def export_level_svg(
@@ -79,15 +88,21 @@ def export_level_svg(
         f'<svg xmlns="http://www.w3.org/2000/svg" '
         f'width="{page_w_mm:.2f}mm" height="{page_h_mm:.2f}mm" '
         f'viewBox="0 0 {page_w_mm:.2f} {page_h_mm:.2f}" '
-        f'data-archlang-scale="1:{int(scale_denom)}" data-units="mm">'
+        f'data-archlang-scale="1:{int(scale_denom)}" data-units="mm" '
+        f'data-level="{html.escape(level.name)}" '
+        f'data-minx="{minx:.3f}" data-miny="{miny:.3f}" '
+        f'data-maxx="{maxx:.3f}" data-maxy="{maxy:.3f}" '
+        f'data-offset-x="{offset_x:.3f}" data-offset-y="{offset_y:.3f}" '
+        f'data-scale="{scale:.8f}">'
     )
     lines.append("  <defs>")
     lines.append(
         '    <style>'
         'text { font-family: "DejaVu Sans", Arial, Helvetica, sans-serif; }'
-        ".room-title { font-size: 2.5px; font-weight: 700; fill: #0f172a; text-anchor: middle; }"
-        ".room-area { font-size: 2.1px; fill: #475569; text-anchor: middle; }"
+        ".room-title { font-size: 2.5px; font-weight: 700; fill: #0f172a; text-anchor: middle; pointer-events: none; }"
+        ".room-area { font-size: 2.1px; fill: #475569; text-anchor: middle; pointer-events: none; }"
         ".dim-text { font-size: 2.2px; fill: #334155; text-anchor: middle; }"
+        ".grid-label { font-size: 2.1px; font-weight: 700; fill: #1e293b; text-anchor: middle; dominant-baseline: central; }"
         ".tb-title { font-size: 4.1px; font-weight: 700; fill: #0f172a; }"
         ".tb-meta { font-size: 2.2px; fill: #475569; }"
         ".cal-label { font-size: 2.0px; fill: #0f172a; }"
@@ -103,6 +118,50 @@ def export_level_svg(
         f'fill="none" stroke="#1e293b" stroke-width="0.45"/>'
     )
 
+    # Layer 0: Structural Grids
+    all_grids = list(pgeom.grids) + list(level.grids)
+    lines.append('  <g id="layer-grids">')
+    for g in all_grids:
+        xs = [v for _, v in g.x_axes]
+        ys = [v for _, v in g.y_axes]
+        l_minx = (min(xs) if xs else minx) - 550.0
+        l_maxx = (max(xs) if xs else maxx) + 550.0
+        l_miny = (min(ys) if ys else miny) - 550.0
+        l_maxy = (max(ys) if ys else maxy) + 550.0
+        for lbl, x_val in g.x_axes:
+            p1 = _grid_world_pt(g, x_val, l_miny)
+            p2 = _grid_world_pt(g, x_val, l_maxy)
+            x1, y1 = tx(p1[0]), ty(p1[1])
+            x2, y2 = tx(p2[0]), ty(p2[1])
+            lines.append(
+                f'    <line x1="{x1:.2f}" y1="{y1:.2f}" x2="{x2:.2f}" y2="{y2:.2f}" '
+                f'stroke="#94a3b8" stroke-width="0.18" stroke-dasharray="2.2,1.1"/>'
+            )
+            bx, by = x2, y2 - 2.3
+            lines.append(
+                f'    <circle cx="{bx:.2f}" cy="{by:.2f}" r="2.1" fill="#f8fafc" stroke="#475569" stroke-width="0.24"/>'
+            )
+            lines.append(
+                f'    <text x="{bx:.2f}" y="{by:.2f}" class="grid-label">{html.escape(lbl)}</text>'
+            )
+        for lbl, y_val in g.y_axes:
+            p1 = _grid_world_pt(g, l_minx, y_val)
+            p2 = _grid_world_pt(g, l_maxx, y_val)
+            x1, y1 = tx(p1[0]), ty(p1[1])
+            x2, y2 = tx(p2[0]), ty(p2[1])
+            lines.append(
+                f'    <line x1="{x1:.2f}" y1="{y1:.2f}" x2="{x2:.2f}" y2="{y2:.2f}" '
+                f'stroke="#94a3b8" stroke-width="0.18" stroke-dasharray="2.2,1.1"/>'
+            )
+            bx, by = x2 + 2.3, y2
+            lines.append(
+                f'    <circle cx="{bx:.2f}" cy="{by:.2f}" r="2.1" fill="#f8fafc" stroke="#475569" stroke-width="0.24"/>'
+            )
+            lines.append(
+                f'    <text x="{bx:.2f}" y="{by:.2f}" class="grid-label">{html.escape(lbl)}</text>'
+            )
+    lines.append("  </g>")
+
     # Layer 1: Rooms fill
     lines.append('  <g id="layer-rooms">')
     room_fills = {
@@ -114,13 +173,17 @@ def export_level_svg(
         "toilet": "#ecfeff",
         "verandah": "#f0fdf4",
         "corridor": "#f1f5f9",
+        "balcony": "#f0fdf4",
     }
     for r in level.rooms:
         fill = room_fills.get(r.use or "", "#f8fafc")
         d = _poly_to_svg_path(r.polygon, tx, ty)
+        rb = r.polygon.bounds
         lines.append(
             f'    <path d="{d}" fill="{fill}" stroke="#cbd5e1" stroke-width="0.2" '
-            f'data-uid="{r.uid}" data-name="{html.escape(r.name)}"/>'
+            f'data-uid="{r.uid}" data-name="{html.escape(r.name)}" '
+            f'data-target="{html.escape(level.name)}.{html.escape(r.name)}" data-kind="room" '
+            f'data-minx="{rb[0]:.1f}" data-miny="{rb[1]:.1f}" data-maxx="{rb[2]:.1f}" data-maxy="{rb[3]:.1f}"/>'
         )
     lines.append("  </g>")
 
@@ -130,11 +193,13 @@ def export_level_svg(
         d = _poly_to_svg_path(f.polygon, tx, ty)
         lines.append(
             f'    <path d="{d}" fill="#e2e8f0" fill-opacity="0.55" stroke="#64748b" '
-            f'stroke-width="0.22" data-uid="{f.uid}"/>'
+            f'stroke-width="0.22" data-uid="{f.uid}" data-name="{html.escape(f.name)}" '
+            f'data-target="{html.escape(level.name)}.{html.escape(f.name)}" data-kind="furniture" '
+            f'data-origin-x="{f.origin_mm[0]:.1f}" data-origin-y="{f.origin_mm[1]:.1f}"/>'
         )
     lines.append("  </g>")
 
-    # Layer 3: Cut walls
+    # Layer 3: Cut walls + invisible wall hit handles for inspection/clash overlay
     lines.append('  <g id="layer-walls-cut">')
     cut_geom = level.wall_union_footprint
     if cut_geom is not None:
@@ -145,6 +210,17 @@ def export_level_svg(
             lines.append(
                 f'    <path d="{pth}" fill="#1e293b" stroke="#0f172a" stroke-width="0.32" fill-rule="evenodd"/>'
             )
+    for w in level.walls:
+        wx1, wy1 = tx(w.start_mm[0]), ty(w.start_mm[1])
+        wx2, wy2 = tx(w.end_mm[0]), ty(w.end_mm[1])
+        lines.append(
+            f'    <line x1="{wx1:.3f}" y1="{wy1:.3f}" x2="{wx2:.3f}" y2="{wy2:.3f}" '
+            f'stroke="#0f172a" stroke-opacity="0.001" stroke-width="{max(w.thickness_mm * scale, 1.2):.2f}" '
+            f'data-uid="{w.uid}" data-name="{html.escape(w.name)}" '
+            f'data-target="{html.escape(level.name)}.{html.escape(w.name)}" data-kind="wall" '
+            f'data-x1="{w.start_mm[0]:.1f}" data-y1="{w.start_mm[1]:.1f}" '
+            f'data-x2="{w.end_mm[0]:.1f}" data-y2="{w.end_mm[1]:.1f}"/>'
+        )
     lines.append("  </g>")
 
     # Layer 4: Doors
@@ -160,12 +236,20 @@ def export_level_svg(
             sign = -1.0 if "out" in o.swing else 1.0
             lx = x1 + (nx * sign) * r_mm
             ly = y1 - (ny * sign) * r_mm
+            target = f"{level.name}.{w.name}.{o.name}"
             lines.append(
-                f'    <line x1="{x1:.3f}" y1="{y1:.3f}" x2="{x2:.3f}" y2="{y2:.3f}" '
+                f'    <g data-uid="{o.uid}" data-name="{html.escape(o.name)}" '
+                f'data-target="{html.escape(target)}" data-kind="door" '
+                f'data-wall-x1="{w.start_mm[0]:.1f}" data-wall-y1="{w.start_mm[1]:.1f}" '
+                f'data-wall-x2="{w.end_mm[0]:.1f}" data-wall-y2="{w.end_mm[1]:.1f}" '
+                f'data-wall-len="{w.length_mm:.1f}" data-offset="{o.offset_mm:.1f}" data-width="{o.width_mm:.1f}">'
+            )
+            lines.append(
+                f'      <line x1="{x1:.3f}" y1="{y1:.3f}" x2="{x2:.3f}" y2="{y2:.3f}" '
                 f'stroke="#ffffff" stroke-width="{max(w.thickness_mm * scale * 0.9, 0.8):.2f}"/>'
             )
             lines.append(
-                f'    <line x1="{x1:.3f}" y1="{y1:.3f}" x2="{lx:.3f}" y2="{ly:.3f}" '
+                f'      <line x1="{x1:.3f}" y1="{y1:.3f}" x2="{lx:.3f}" y2="{ly:.3f}" '
                 f'stroke="#0f172a" stroke-width="0.35"/>'
             )
             v1x, v1y = x2 - x1, y2 - y1
@@ -173,9 +257,10 @@ def export_level_svg(
             cross = v1x * v2y - v1y * v2x
             sweep = 1 if cross > 0 else 0
             lines.append(
-                f'    <path d="M {x2:.3f} {y2:.3f} A {r_mm:.3f} {r_mm:.3f} 0 0 {sweep} {lx:.3f} {ly:.3f}" '
+                f'      <path d="M {x2:.3f} {y2:.3f} A {r_mm:.3f} {r_mm:.3f} 0 0 {sweep} {lx:.3f} {ly:.3f}" '
                 f'fill="none" stroke="#64748b" stroke-width="0.22" stroke-dasharray="1.0,0.8"/>'
             )
+            lines.append("    </g>")
     lines.append("  </g>")
 
     # Layer 5: Windows
@@ -185,15 +270,81 @@ def export_level_svg(
             if o.kind != "window":
                 continue
             d = _poly_to_svg_path(o.footprint, tx, ty)
+            target = f"{level.name}.{w.name}.{o.name}"
             lines.append(
-                f'    <path d="{d}" fill="#ffffff" stroke="#0f172a" stroke-width="0.25"/>'
+                f'    <g data-uid="{o.uid}" data-name="{html.escape(o.name)}" '
+                f'data-target="{html.escape(target)}" data-kind="window" '
+                f'data-wall-x1="{w.start_mm[0]:.1f}" data-wall-y1="{w.start_mm[1]:.1f}" '
+                f'data-wall-x2="{w.end_mm[0]:.1f}" data-wall-y2="{w.end_mm[1]:.1f}" '
+                f'data-wall-len="{w.length_mm:.1f}" data-offset="{o.offset_mm:.1f}" data-width="{o.width_mm:.1f}">'
+            )
+            lines.append(
+                f'      <path d="{d}" fill="#ffffff" stroke="#0f172a" stroke-width="0.25"/>'
             )
             x1, y1 = tx(o.p1_mm[0]), ty(o.p1_mm[1])
             x2, y2 = tx(o.p2_mm[0]), ty(o.p2_mm[1])
             lines.append(
-                f'    <line x1="{x1:.3f}" y1="{y1:.3f}" x2="{x2:.3f}" y2="{y2:.3f}" '
+                f'      <line x1="{x1:.3f}" y1="{y1:.3f}" x2="{x2:.3f}" y2="{y2:.3f}" '
                 f'stroke="#0284c7" stroke-width="0.45"/>'
             )
+            lines.append("    </g>")
+    lines.append("  </g>")
+
+    # Layer 5b: Structural columns, beams, roofs, stairs
+    lines.append('  <g id="layer-structure">')
+    for c in level.columns:
+        coords = list(c.polygon.exterior.coords)
+        if len(coords) >= 3:
+            pts = " ".join(f"{tx(x):.2f},{ty(y):.2f}" for x, y in coords[:-1])
+            lines.append(
+                f'    <polygon points="{pts}" fill="#334155" stroke="#0f172a" stroke-width="0.35" '
+                f'data-uid="{c.uid}" data-name="{html.escape(c.name)}" '
+                f'data-target="{html.escape(level.name)}.{html.escape(c.name)}" data-kind="column" '
+                f'data-origin-x="{c.origin_mm[0]:.1f}" data-origin-y="{c.origin_mm[1]:.1f}"/>'
+            )
+    for b in level.beams:
+        coords = list(b.footprint.exterior.coords)
+        if len(coords) >= 3:
+            pts = " ".join(f"{tx(x):.2f},{ty(y):.2f}" for x, y in coords[:-1])
+            lines.append(
+                f'    <polygon points="{pts}" fill="none" stroke="#64748b" stroke-width="0.25" stroke-dasharray="1.5,1" '
+                f'data-uid="{b.uid}" data-name="{html.escape(b.name)}" '
+                f'data-target="{html.escape(level.name)}.{html.escape(b.name)}" data-kind="beam"/>'
+            )
+    for rf in level.roofs:
+        coords = list(rf.polygon.exterior.coords)
+        if len(coords) >= 3:
+            pts = " ".join(f"{tx(x):.2f},{ty(y):.2f}" for x, y in coords[:-1])
+            lines.append(
+                f'    <polygon points="{pts}" fill="none" stroke="#b45309" stroke-width="0.3" stroke-dasharray="2.5,1.5" '
+                f'data-uid="{rf.uid}" data-name="{html.escape(rf.name)}" '
+                f'data-target="{html.escape(level.name)}.{html.escape(rf.name)}" data-kind="roof"/>'
+            )
+    for st in level.stairs:
+        coords = list(st.polygon.exterior.coords)
+        if len(coords) >= 3:
+            pts = " ".join(f"{tx(x):.2f},{ty(y):.2f}" for x, y in coords[:-1])
+            lines.append(
+                f'    <g data-uid="{st.uid}" data-name="{html.escape(st.name)}" '
+                f'data-target="{html.escape(level.name)}.{html.escape(st.name)}" data-kind="stair" '
+                f'data-origin-x="{st.origin_mm[0]:.1f}" data-origin-y="{st.origin_mm[1]:.1f}">'
+            )
+            lines.append(
+                f'      <polygon points="{pts}" fill="#f1f5f9" stroke="#334155" stroke-width="0.35"/>'
+            )
+            ox, oy = st.origin_mm
+            rad = math.radians(st.rotation_deg)
+            ux, uy = math.cos(rad), math.sin(rad)
+            nx, ny = -uy, ux
+            for k in range(1, st.steps):
+                d = (st.run_mm * k) / st.steps
+                x1, y1 = ox + ux * d, oy + uy * d
+                x2, y2 = x1 + nx * st.width_mm, y1 + ny * st.width_mm
+                lines.append(
+                    f'      <line x1="{tx(x1):.2f}" y1="{ty(y1):.2f}" x2="{tx(x2):.2f}" y2="{ty(y2):.2f}" '
+                    f'stroke="#475569" stroke-width="0.2"/>'
+                )
+            lines.append("    </g>")
     lines.append("  </g>")
 
     # Layer 6: Dimensions
@@ -230,6 +381,16 @@ def export_level_svg(
         f'transform="rotate(-90 {dim_x - 1.8:.2f} {mid_y:.2f})">'
         f"{model_h:.0f} mm ({model_h/1000.0:.2f} m)</text>"
     )
+    if level.walls:
+        dim_y2 = ty(miny) + 6.5
+        lines.append(
+            f'    <line x1="{tx(minx):.2f}" y1="{dim_y2:.2f}" x2="{tx(maxx):.2f}" y2="{dim_y2:.2f}" '
+            f'stroke="#475569" stroke-width="0.25"/>'
+        )
+        lines.append(
+            f'    <text x="{(tx(minx) + tx(maxx)) / 2:.2f}" y="{dim_y2 - 1.0:.2f}" '
+            f'class="cal-label" text-anchor="middle">{(maxx - minx):.0f} mm</text>'
+        )
     lines.append("  </g>")
 
     # Layer 7: Room labels & net areas
@@ -253,72 +414,6 @@ def export_level_svg(
     )
     lvl_title = level.label.title()
     suffix = "Plan" if "floor" in lvl_title.lower() else "Floor Plan"
-    # Structural columns and beams
-    for c in level.columns:
-        coords = list(c.polygon.exterior.coords)
-        if len(coords) >= 3:
-            pts = " ".join(f"{tx(x):.2f},{ty(y):.2f}" for x, y in coords[:-1])
-            lines.append(
-                f'    <polygon points="{pts}" fill="#334155" stroke="#0f172a" stroke-width="0.35"/>'
-            )
-    for b in level.beams:
-        coords = list(b.footprint.exterior.coords)
-        if len(coords) >= 3:
-            pts = " ".join(f"{tx(x):.2f},{ty(y):.2f}" for x, y in coords[:-1])
-            lines.append(
-                f'    <polygon points="{pts}" fill="none" stroke="#64748b" stroke-width="0.25" stroke-dasharray="1.5,1"/>'
-            )
-
-    # Roof dashed overhang outlines
-    for rf in level.roofs:
-        coords = list(rf.polygon.exterior.coords)
-        if len(coords) >= 3:
-            pts = " ".join(f"{tx(x):.2f},{ty(y):.2f}" for x, y in coords[:-1])
-            lines.append(
-                f'    <polygon points="{pts}" fill="none" stroke="#b45309" stroke-width="0.3" stroke-dasharray="2.5,1.5"/>'
-            )
-
-    # Stairs with tread lines
-    for st in level.stairs:
-        coords = list(st.polygon.exterior.coords)
-        if len(coords) >= 3:
-            pts = " ".join(f"{tx(x):.2f},{ty(y):.2f}" for x, y in coords[:-1])
-            lines.append(
-                f'    <polygon points="{pts}" fill="#f1f5f9" stroke="#334155" stroke-width="0.35"/>'
-            )
-            ox, oy = st.origin_mm
-            rad = math.radians(st.rotation_deg)
-            ux, uy = math.cos(rad), math.sin(rad)
-            nx, ny = -uy, ux
-            for k in range(1, st.steps):
-                d = (st.run_mm * k) / st.steps
-                x1, y1 = ox + ux * d, oy + uy * d
-                x2, y2 = x1 + nx * st.width_mm, y1 + ny * st.width_mm
-                lines.append(
-                    f'    <line x1="{tx(x1):.2f}" y1="{ty(y1):.2f}" x2="{tx(x2):.2f}" y2="{ty(y2):.2f}" '
-                    f'stroke="#475569" stroke-width="0.2"/>'
-                )
-
-    # Overall exterior dimension chains (width & depth)
-    if level.walls:
-        dim_y = ty(miny) + 6.5
-        lines.append(
-            f'    <line x1="{tx(minx):.2f}" y1="{dim_y:.2f}" x2="{tx(maxx):.2f}" y2="{dim_y:.2f}" '
-            f'stroke="#475569" stroke-width="0.25"/>'
-        )
-        lines.append(
-            f'    <text x="{(tx(minx) + tx(maxx)) / 2:.2f}" y="{dim_y - 1.0:.2f}" '
-            f'class="cal-label" text-anchor="middle">{(maxx - minx):.0f} mm</text>'
-        )
-        dim_x = tx(minx) - 6.5
-        lines.append(
-            f'    <line x1="{dim_x:.2f}" y1="{ty(miny):.2f}" x2="{dim_x:.2f}" y2="{ty(maxy):.2f}" '
-            f'stroke="#475569" stroke-width="0.25"/>'
-        )
-        lines.append(
-            f'    <text x="{dim_x - 1.2:.2f}" y="{(ty(miny) + ty(maxy)) / 2:.2f}" '
-            f'class="cal-label" text-anchor="middle" transform="rotate(-90 {dim_x - 1.2:.2f} {(ty(miny) + ty(maxy)) / 2:.2f})">{(maxy - miny):.0f} mm</text>'
-        )
 
     heading = title or f"{pgeom.project_label} — {lvl_title} {suffix}"
     lines.append(

@@ -1,12 +1,32 @@
-(* ArchLang Canonical Grammar — Draft v0.1 *)
+(* ArchLang Canonical Grammar — v1.0 (Spec-Synced & CI-Verified) *)
 
 document    = version, { declaration } ;
 version     = "@version", versionnum, ";" ;
-declaration = import | constant | entity ;
+declaration = import | constant | module | entity ;
 import      = "import", string, "as", identifier, ";" ;
 constant    = "let", identifier, "=", expression, ";" ;
-entity      = identifier, identifier, "{", { member }, "}" ;
-member      = property | entity | constant | constraint ;
+module      = "module", identifier, [ "(", [ param, { ",", param } ], ")" ],
+              "{", { member }, "}" ;
+param       = identifier, [ (":" | "="), expression ] ;
+entity      = entity_kind, identifier, "{", { member }, "}" ;
+entity_kind = "project" | "grid" | "site" | "level"
+            | "room" | "wall" | "door" | "window"
+            | "slab" | "column" | "beam" | "roof" | "stair"
+            | "footing" | "water_tank" | "plumbing_run"
+            | "elec_panel" | "elec_circuit" | "fire_device"
+            | "furniture" | "material" | "view" | "export"
+            | "space" | "layout" ;
+member      = property | entity | constant | constraint
+            | module | use_inst | clone | repeat ;
+use_inst    = "use", identifier, [ "as", identifier ],
+              [ "(", [ named_arg, { ",", named_arg } ], ")" ],
+              [ "as", identifier ], ";" ;
+clone       = entity_kind, identifier, "=", "clone",
+              "(", identifier, { ",", named_arg }, ")",
+              ( ";" | "{", { member }, "}" ) ;
+repeat      = "repeat", identifier, "in", expression, "..", expression,
+              "{", { member }, "}" ;
+named_arg   = identifier, (":" | "="), expression ;
 property    = identifier, ":", expression, ";" ;
 constraint  = ("require" | "prefer"), expression,
               [ "weight", number ], ";" ;
@@ -26,9 +46,12 @@ list        = "[", [ expression, { ",", expression } ], "]" ;
 reference   = "@", identifier, { ".", identifier } ;
 quantity    = number, unit ;
 unit        = "mm" | "cm" | "m" | "in" | "ft"
-            | "mm2" | "m2" | "ft2" | "m3" | "deg" | "rad"
-            | "kg" | "K" | "INR" | "%" ;
+            | "mm2" | "m2" | "ft2"
+            | "m3" | "L"
+            | "deg" | "rad"
+            | "kg" | "K" | "INR" | "%"
+            | "kW" | "W" | "A" ;
 boolean     = "true" | "false" ;
 versionnum  = digits, ".", digits, [ ".", digits ] ;
 number      = digits, [ ".", digits ] ;
-identifier  = letter, { letter | digit | "_" } ;
+identifier  = ( letter | "_" ), { letter | digit | "_" } ;

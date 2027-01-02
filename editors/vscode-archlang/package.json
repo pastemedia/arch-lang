@@ -1,0 +1,68 @@
+{
+  "name": "archlang-vscode",
+  "displayName": "ArchLang — Architecture-as-Code",
+  "description": "Deterministic Architecture-as-Code language support: live diagnostics, 2.5D/3D clash quick-fixes, @grid hover, go-to-definition, canonical formatter, and embedded ArchStudio WASM preview.",
+  "version": "1.0.0",
+  "publisher": "pastemedia",
+  "license": "Apache-2.0",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Formatters",
+    "Visualization"
+  ],
+  "activationEvents": [
+    "onLanguage:archlang"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "archlang",
+        "aliases": ["ArchLang", "arch"],
+        "extensions": [".arch"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "archlang",
+        "scopeName": "source.archlang",
+        "path": "./syntaxes/archlang.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "archlang",
+        "path": "./snippets/archlang.code-snippets"
+      }
+    ],
+    "commands": [
+      {
+        "command": "archlang.openStudioPreview",
+        "title": "ArchLang: Open ArchStudio Interactive Preview"
+      },
+      {
+        "command": "archlang.autoFixClashes",
+        "title": "ArchLang: Auto-Fix Spatial Clashes"
+      },
+      {
+        "command": "archlang.runEngineeringChecks",
+        "title": "ArchLang: Run 3D FEA, Walking Egress & Climate Screening"
+      }
+    ],
+    "configuration": {
+      "title": "ArchLang",
+      "properties": {
+        "archlang.executable": {
+          "type": "string",
+          "default": "arch",
+          "description": "Path to the ArchLang CLI executable (`arch`)."
+        }
+      }
+    }
+  }
+}

@@ -4,13 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "archlang"
-version = "0.5.0"
-description = "ArchLang v0.4 — Deterministic Architectural DSL, Compiler, CP-SAT Solver, MEP/Safety Pre-Checks, IFC4/CAD Exporters, MCP Server & ArchStudio"
+version = "1.0.0"
+description = "ArchLang v1.0 — Parametric Architecture-as-Code DSL, Unified Python/Rust/WASM Kernel, CP-SAT v2 Pareto Solver, 3D FEA & Walking Egress, IFC4/4.3 & IS-1200 XLSX BOQ, MCP Server & Bidirectional ArchStudio"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "shapely>=2.0",
     "ortools>=9.0",
+    "numpy>=1.26",
 ]
 
 [project.scripts]
@@ -18,3 +19,6 @@ arch = "archlang.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+archlang = ["assets/*.wasm"]

@@ -144,6 +144,17 @@ class StairGeom:
 
 
 @dataclass
+class GridGeom:
+    uid: str
+    name: str
+    label: str
+    origin_mm: tuple[float, float]
+    rotation_deg: float
+    x_axes: list[tuple[str, float]] = field(default_factory=list)
+    y_axes: list[tuple[str, float]] = field(default_factory=list)
+
+
+@dataclass
 class LevelGeom:
     uid: str
     name: str
@@ -158,6 +169,7 @@ class LevelGeom:
     roofs: list[RoofGeom] = field(default_factory=list)
     stairs: list[StairGeom] = field(default_factory=list)
     furniture: list[FurnitureGeom] = field(default_factory=list)
+    grids: list[GridGeom] = field(default_factory=list)
     wall_union_footprint: Optional[Polygon] = None  # Polygon or MultiPolygon
     wall_overlap_area_m2: float = 0.0
     bounds_mm: tuple[float, float, float, float] = (0.0, 0.0, 1000.0, 1000.0)
@@ -172,6 +184,34 @@ class ProjectGeom:
     levels: list[LevelGeom] = field(default_factory=list)
     site_polygon: Optional[Polygon] = None
     north_angle_deg: float = 0.0
+    grids: list[GridGeom] = field(default_factory=list)
+    site_setbacks_mm: Optional[tuple[float, float, float, float]] = None
+
+
+def _build_grid(grid_ent: ResolvedEntity) -> GridGeom:
+    orig = grid_ent.properties.get("origin")
+    ox, oy = _coord_to_mm(orig) if isinstance(orig, tuple) and len(orig) >= 2 else (0.0, 0.0)
+    rot = grid_ent.properties.get("rotation")
+    rot_deg = rot.to_deg() if isinstance(rot, Quantity) else 0.0
+    x_axes = [
+        (str(lbl), q.to_mm())
+        for lbl, q in (grid_ent.properties.get("x") or [])
+        if isinstance(q, Quantity)
+    ]
+    y_axes = [
+        (str(lbl), q.to_mm())
+        for lbl, q in (grid_ent.properties.get("y") or [])
+        if isinstance(q, Quantity)
+    ]
+    return GridGeom(
+        uid=grid_ent.uid,
+        name=grid_ent.name,
+        label=grid_ent.properties.get("label", grid_ent.name),
+        origin_mm=(ox, oy),
+        rotation_deg=rot_deg,
+        x_axes=x_axes,
+        y_axes=y_axes,
+    )
 
 
 def _coord_to_mm(coord: tuple[Quantity, ...]) -> tuple[float, float]:
@@ -238,6 +278,15 @@ def build_geometry(model: SemanticModel, diags: DiagnosticBag) -> list[ProjectGe
                 na = child.properties.get("north_angle")
                 if isinstance(na, Quantity):
                     pgeom.north_angle_deg = na.to_deg()
+                sb = child.properties.get("setbacks")
+                if isinstance(sb, Quantity) and sb.kind == DimKind.LENGTH:
+                    v = sb.to_mm()
+                    pgeom.site_setbacks_mm = (v, v, v, v)
+                elif isinstance(sb, tuple) and len(sb) == 4 and all(isinstance(x, Quantity) for x in sb):
+                    pgeom.site_setbacks_mm = (sb[0].to_mm(), sb[1].to_mm(), sb[2].to_mm(), sb[3].to_mm())
+
+            elif child.kind == "grid":
+                pgeom.grids.append(_build_grid(child))
 
             elif child.kind == "level":
                 lgeom = _build_level(child, diags)
@@ -263,7 +312,9 @@ def _build_level(level: ResolvedEntity, diags: DiagnosticBag) -> LevelGeom:
     all_polys: list[Polygon] = []
 
     for child in level.children:
-        if child.kind == "room":
+        if child.kind == "grid":
+            lgeom.grids.append(_build_grid(child))
+        elif child.kind == "room":
             rgeom = _build_room(child, diags)
             if rgeom is not None:
                 lgeom.rooms.append(rgeom)

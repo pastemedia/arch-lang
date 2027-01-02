@@ -1,8 +1,8 @@
 """Live-editable local ArchStudio HTTP/JSON server (Spec §8, §9).
 
-Provides a zero-dependency local server backed by `ArchSession` so visual edits
-and property changes commit real `archpatch/0.1` transactions with undo/redo,
-atomic file save, and live plan/elevation/section/BOQ refresh.
+Provides a zero-dependency local server backed by `ArchSession` so 2D SVG
+drag-to-patch edits, Compact Patch (`<= 40` tokens) commands, JSON patches,
+1-click Auto-Fix Clashes, and undo transactions commit atomically to disk.
 """
 
 from __future__ import annotations
@@ -12,18 +12,22 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
 
+from .clash import detect_clashes
+from .climate import evaluate_climate_envelope
 from .cost import compute_quantities
+from .cost_is1200 import compute_is1200_boq
 from .diagnostics import DiagnosticBag
-from .export_elevation import export_elevation_svg
-from .export_section import export_section_svg
-from .export_svg import export_level_svg
+from .egress import evaluate_project_egress
+from .engineering import evaluate_engineering
+from .fea import run_space_frame_fea
 from .geom2d import build_geometry
 from .ir import build_ir
 from .parser import parse_source
 from .rules import evaluate_rule_pack
+from .rust_bridge import get_wasm_bytes
 from .sdk import ArchSession
 from .sema import SemanticAnalyzer
-from .studio import export_studio_html
+from .studio import _build_studio_payload, export_studio_html
 
 
 def _snapshot_payload(session: ArchSession) -> dict[str, Any]:
@@ -32,34 +36,32 @@ def _snapshot_payload(session: ArchSession) -> dict[str, Any]:
     model = SemanticAnalyzer(doc, diags).analyze()
     pgeoms = build_geometry(model, diags)
     ir = build_ir(model)
-    out: dict[str, Any] = {
-        "revision_id": ir["revision_id"],
-        "semantic_hash": ir["semantic_hash"],
-        "source": session.source,
-        "diagnostics": diags.to_list(),
-        "can_undo": len(session._history) > 0,
-    }
     if pgeoms:
         pg = pgeoms[0]
         qrep = compute_quantities(model, pg, diags)
         rrep = evaluate_rule_pack(pg)
-        out["quantities"] = qrep.to_dict()
-        out["rules"] = rrep.to_dict()
-        out["levels"] = [
-            {
-                "name": lvl.name,
-                "label": lvl.label,
-                "plan_svg": export_level_svg(pg, lvl),
-            }
-            for lvl in pg.levels
-        ]
-        out["elevation_svg"] = export_elevation_svg(pg, direction="south")
-        out["section_svg"] = export_section_svg(pg, axis="y")
-    return out
+        snap = _build_studio_payload(pg, ir, qrep, rrep, diags, session.source, model=model)
+        snap["can_undo"] = len(session._history) > 1
+        return snap
+    return {
+        "revision_id": ir["revision_id"],
+        "semantic_hash": ir["semantic_hash"],
+        "source": session.source,
+        "diagnostics": diags.to_list(),
+        "can_undo": len(session._history) > 1,
+    }
+
+
+def _extract_patch_input(body_obj: Any) -> dict[str, Any] | str:
+    if isinstance(body_obj, str):
+        return body_obj
+    if isinstance(body_obj, dict) and "compact" in body_obj and isinstance(body_obj["compact"], str):
+        return body_obj["compact"]
+    return body_obj
 
 
 def create_studio_server(arch_file: Path, host: str = "127.0.0.1", port: int = 8765) -> HTTPServer:
-    """Create a local HTTPServer serving the live ArchStudio workspace and patch API."""
+    """Create a local HTTPServer serving the live ArchStudio workspace and patch/analysis APIs."""
     source = arch_file.read_text(encoding="utf-8")
     session = ArchSession(source, str(arch_file))
 
@@ -72,10 +74,17 @@ def create_studio_server(arch_file: Path, host: str = "127.0.0.1", port: int = 8
             self.end_headers()
             self.wfile.write(body)
 
-        def _read_json(self) -> dict[str, Any]:
+        def _read_payload(self) -> Any:
             length = int(self.headers.get("Content-Length", "0"))
             raw = self.rfile.read(length) if length > 0 else b"{}"
-            return json.loads(raw.decode("utf-8"))
+            ctype = self.headers.get("Content-Type", "")
+            text = raw.decode("utf-8")
+            if "text/plain" in ctype:
+                return text
+            try:
+                return json.loads(text)
+            except json.JSONDecodeError:
+                return text
 
         def log_message(self, format: str, *args: Any) -> None:
             return  # keep CLI output clean
@@ -84,23 +93,52 @@ def create_studio_server(arch_file: Path, host: str = "127.0.0.1", port: int = 8
             if self.path == "/api/model":
                 self._send_json(200, _snapshot_payload(session))
                 return
-            if self.path == "/api/clash":
-                from .clash import detect_clashes
-                diags = DiagnosticBag()
-                doc = parse_source(session.source, session.filename, diags)
-                model = SemanticAnalyzer(doc, diags).analyze()
-                pgeoms = build_geometry(model, diags)
-                if not pgeoms:
-                    self._send_json(400, {"ok": False, "diagnostics": diags.to_list()})
+            if self.path == "/api/wasm":
+                wasm_bytes = get_wasm_bytes()
+                if wasm_bytes is None:
+                    self._send_json(404, {"error": "WASM binary not built"})
                     return
-                self._send_json(200, detect_clashes(pgeoms[0], model))
+                self.send_response(200)
+                self.send_header("Content-Type", "application/wasm")
+                self.send_header("Content-Length", str(len(wasm_bytes)))
+                self.end_headers()
+                self.wfile.write(wasm_bytes)
+                return
+            if self.path == "/api/clash":
+                if not session.pgeoms:
+                    self._send_json(400, {"ok": False, "diagnostics": session.diags.to_list()})
+                    return
+                self._send_json(200, detect_clashes(session.pgeoms[0], session.model))
                 return
             if self.path == "/api/engineer":
-                from .engineering import evaluate_engineering
-                diags = DiagnosticBag()
-                doc = parse_source(session.source, session.filename, diags)
-                model = SemanticAnalyzer(doc, diags).analyze()
-                self._send_json(200, evaluate_engineering(model))
+                if session.model is None:
+                    self._send_json(400, {"ok": False, "diagnostics": session.diags.to_list()})
+                    return
+                self._send_json(200, evaluate_engineering(session.model))
+                return
+            if self.path == "/api/egress":
+                if not session.pgeoms:
+                    self._send_json(400, {"ok": False})
+                    return
+                self._send_json(200, evaluate_project_egress(session.pgeoms[0]))
+                return
+            if self.path == "/api/fea":
+                if not session.pgeoms:
+                    self._send_json(400, {"ok": False})
+                    return
+                self._send_json(200, run_space_frame_fea(session.pgeoms[0], model=session.model))
+                return
+            if self.path == "/api/climate":
+                if not session.pgeoms:
+                    self._send_json(400, {"ok": False})
+                    return
+                self._send_json(200, evaluate_climate_envelope(session.pgeoms[0]))
+                return
+            if self.path == "/api/boq-is1200":
+                if not session.pgeoms or session.model is None:
+                    self._send_json(400, {"ok": False})
+                    return
+                self._send_json(200, compute_is1200_boq(session.model, session.pgeoms[0]).to_dict())
                 return
             if self.path in ("/", "/index.html"):
                 diags = DiagnosticBag()
@@ -110,69 +148,7 @@ def create_studio_server(arch_file: Path, host: str = "127.0.0.1", port: int = 8
                 ir = build_ir(model)
                 qrep = compute_quantities(model, pg, diags)
                 rrep = evaluate_rule_pack(pg)
-                html_str = export_studio_html(pg, ir, qrep, rrep, diags, session.source)
-                live_bar = """
-<div id="live-patch-bar" style="position:fixed;bottom:0;left:0;right:0;background:#0f172a;color:#e2e8f0;padding:8px 14px;display:flex;gap:8px;align-items:center;font:12px system-ui,sans-serif;border-top:1px solid #334155;z-index:9999;flex-wrap:wrap;">
-  <strong>Live Edit</strong>
-  <span id="lp-rev" style="color:#94a3b8;">rev: ...</span>
-  <select id="lp-pick" onchange="lpPick()" style="max-width:200px;padding:4px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:4px;">
-    <option value="">Pick element...</option>
-  </select>
-  <input id="lp-target" placeholder="target (e.g. ground.W01.D01)" style="width:180px;padding:4px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:4px;"/>
-  <input id="lp-key" placeholder="key (e.g. width)" style="width:95px;padding:4px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:4px;"/>
-  <input id="lp-num" placeholder="number" style="width:75px;padding:4px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:4px;"/>
-  <input id="lp-unit" value="mm" style="width:48px;padding:4px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:4px;"/>
-  <button onclick="lpRun('preview')" style="padding:4px 10px;background:#334155;color:#fff;border:none;border-radius:4px;cursor:pointer;">Preview</button>
-  <button onclick="lpRun('apply')" style="padding:4px 10px;background:#0284c7;color:#fff;border:none;border-radius:4px;cursor:pointer;">Apply</button>
-  <button onclick="lpUndo()" style="padding:4px 10px;background:#475569;color:#fff;border:none;border-radius:4px;cursor:pointer;">Undo</button>
-  <span id="lp-msg" style="margin-left:auto;color:#38bdf8;"></span>
-</div>
-<script>
-let LP_REV = "";
-async function lpSync(){
-  const r = await fetch('/api/model'); const m = await r.json();
-  LP_REV = m.revision_id;
-  document.getElementById('lp-rev').textContent = 'rev: ' + LP_REV;
-  const sel = document.getElementById('lp-pick');
-  sel.innerHTML = '<option value="">Pick element...</option>';
-  for (const line of (m.quantities?.lines || [])) {
-    if (line.category === 'door' || line.category === 'window' || line.category === 'wall') {
-      const opt = document.createElement('option');
-      const target = line.level + '.' + line.name;
-      opt.value = JSON.stringify({target, key: line.category === 'wall' ? 'height' : 'width'});
-      opt.textContent = '[' + line.category + '] ' + target;
-      sel.appendChild(opt);
-    }
-  }
-}
-function lpPick(){
-  const v = document.getElementById('lp-pick').value;
-  if (!v) return;
-  const obj = JSON.parse(v);
-  document.getElementById('lp-target').value = obj.target;
-  document.getElementById('lp-key').value = obj.key;
-}
-async function lpRun(mode){
-  const patch = {schema:'archpatch/0.1', base_revision:LP_REV, ops:[{
-    op:'set',
-    target:document.getElementById('lp-target').value.trim(),
-    key:document.getElementById('lp-key').value.trim(),
-    value:{number:Number(document.getElementById('lp-num').value), unit:document.getElementById('lp-unit').value.trim()}
-  }]};
-  const r = await fetch('/api/patch/' + mode, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(patch)});
-  const d = await r.json();
-  document.getElementById('lp-msg').textContent = d.ok ? (mode === 'apply' ? 'Applied! Reloading...' : 'Valid diff') : ((d.diagnostics||[])[0]?.message || 'Rejected');
-  if (d.ok && mode === 'apply') location.reload();
-}
-async function lpUndo(){
-  const r = await fetch('/api/undo', {method:'POST', body:'{}'});
-  const d = await r.json();
-  if (d.ok) location.reload();
-}
-lpSync();
-</script>
-"""
-                html_str = html_str.replace("</body>", live_bar + "</body>")
+                html_str = export_studio_html(pg, ir, qrep, rrep, diags, session.source, model=model)
                 body = html_str.encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -184,7 +160,8 @@ lpSync();
 
         def do_POST(self) -> None:
             if self.path == "/api/patch/preview":
-                res = session.preview_patch(self._read_json())
+                patch_in = _extract_patch_input(self._read_payload())
+                res = session.preview_patch(patch_in)
                 self._send_json(
                     200 if res.ok else 400,
                     {
@@ -197,7 +174,8 @@ lpSync();
                 )
                 return
             if self.path == "/api/patch/apply":
-                res = session.commit_patch(self._read_json())
+                patch_in = _extract_patch_input(self._read_payload())
+                res = session.commit_patch(patch_in)
                 if not res.ok:
                     self._send_json(
                         409,
@@ -209,6 +187,12 @@ lpSync();
                     return
                 arch_file.write_text(session.source, encoding="utf-8")
                 self._send_json(200, {"ok": True, "diff": res.diff, "model": _snapshot_payload(session)})
+                return
+            if self.path == "/api/autofix":
+                fix_rep = session.auto_fix()
+                if fix_rep.applied_patches:
+                    arch_file.write_text(session.source, encoding="utf-8")
+                self._send_json(200, {**fix_rep.to_dict(), "model": _snapshot_payload(session)})
                 return
             if self.path == "/api/undo":
                 undone = session.undo()

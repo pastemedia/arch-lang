@@ -59,7 +59,7 @@ project indian_3bhk_courtyard {
 
     // Residential stair meeting NBC 2016 comfort heuristic (R=176.5mm <= 190mm, T=262.5mm >= 250mm)
     stair ST1 {
-      origin: (4000mm, 200mm);
+      origin: (4000mm, 300mm);
       width: 1000mm;
       rise: 3000mm;
       run: 4200mm;

@@ -41,9 +41,20 @@ def _esc(s: str) -> str:
     return s.replace("'", "''")
 
 
-def export_project_ifc(pgeom: ProjectGeom) -> str:
-    """Export ProjectGeom to an ISO-10303-21 IFC4 STEP file with deterministic GUIDs."""
+def export_project_ifc(
+    pgeom: ProjectGeom,
+    *,
+    model: Any | None = None,
+    schema: str = "IFC4",
+) -> str:
+    """Export ProjectGeom (and optional SemanticModel MEP/foundation entities) to ISO-10303-21 IFC4 / IFC4X3_ADD2."""
     sb = _StepBuilder()
+    schema_tag = schema.upper() if schema.upper() in ("IFC4", "IFC4X3_ADD2") else "IFC4"
+    model_levels: dict[str, Any] = {}
+    if model is not None and hasattr(model, "by_uid"):
+        for ent in model.by_uid.values():
+            if ent.kind == "level":
+                model_levels[ent.name] = ent
 
     # Shared geometric context
     origin = sb.add("IFCCARTESIANPOINT((0.,0.,0.))")
@@ -136,7 +147,20 @@ def export_project_ifc(pgeom: ProjectGeom) -> str:
             pt_ids = [sb.add(f"IFCCARTESIANPOINT(({x:.3f},{y:.3f}))") for x, y in coords]
             pt_ids.append(pt_ids[0])
             pline = sb.add(f"IFCPOLYLINE(({','.join(f'#{i}' for i in pt_ids)}))")
-            prof = sb.add(f"IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#{pline})")
+            void_plines: list[int] = []
+            for ring in s.polygon.interiors:
+                rc = list(ring.coords)
+                if len(rc) >= 4 and rc[0] == rc[-1]:
+                    rc = rc[:-1]
+                if len(rc) >= 3:
+                    v_pts = [sb.add(f"IFCCARTESIANPOINT(({vx:.3f},{vy:.3f}))") for vx, vy in rc]
+                    v_pts.append(v_pts[0])
+                    void_plines.append(sb.add(f"IFCPOLYLINE(({','.join(f'#{i}' for i in v_pts)}))"))
+            if void_plines:
+                vrefs = ",".join(f"#{i}" for i in void_plines)
+                prof = sb.add(f"IFCARBITRARYPROFILEDEFWITHVOIDS(.AREA.,$,#{pline},({vrefs}))")
+            else:
+                prof = sb.add(f"IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#{pline})")
             solid = sb.add(f"IFCEXTRUDEDAREASOLID(#{prof},#{wcs},#{dir_z},{s.thickness_mm:.3f})")
             srep = sb.add(f"IFCSHAPEREPRESENTATION(#{body_subctx},'Body','SweptSolid',(#{solid}))")
             prep = sb.add(f"IFCPRODUCTDEFINITIONSHAPE($,$,(#{srep}))")
@@ -352,6 +376,112 @@ def export_project_ifc(pgeom: ProjectGeom) -> str:
             )
             contained.append(f_id)
 
+        # Optional Foundation & MEP Distribution Elements when SemanticModel is supplied
+        mlvl = model_levels.get(lvl.name)
+        if mlvl is not None:
+            for ch in getattr(mlvl, "children", ()):
+                props = getattr(ch, "properties", {})
+                if ch.kind == "footing":
+                    orig_p = props.get("origin")
+                    sz_p = props.get("size")
+                    dp_p = props.get("depth")
+                    el_p = props.get("elevation")
+                    if isinstance(orig_p, tuple) and isinstance(sz_p, tuple) and hasattr(dp_p, "to_mm"):
+                        fw, fd = sz_p[0].to_mm(), sz_p[1].to_mm()
+                        fdep = dp_p.to_mm()
+                        ftop = el_p.to_mm() if hasattr(el_p, "to_mm") else -1500.0
+                        fcx = orig_p[0].to_mm() + fw * 0.5
+                        fcy = orig_p[1].to_mm() + fd * 0.5
+                        ft_pt = sb.add(f"IFCCARTESIANPOINT(({fcx:.3f},{fcy:.3f},{ftop - fdep:.3f}))")
+                        ft_ax = sb.add(f"IFCAXIS2PLACEMENT3D(#{ft_pt},#{dir_z},#{dir_x})")
+                        ft_pl = sb.add(f"IFCLOCALPLACEMENT(#{storey_place},#{ft_ax})")
+                        ft_pr = sb.add(f"IFCRECTANGLEPROFILEDEF(.AREA.,$,$,{fw:.3f},{fd:.3f})")
+                        ft_so = sb.add(f"IFCEXTRUDEDAREASOLID(#{ft_pr},#{wcs},#{dir_z},{fdep:.3f})")
+                        ft_sr = sb.add(f"IFCSHAPEREPRESENTATION(#{body_subctx},'Body','SweptSolid',(#{ft_so}))")
+                        ft_pd = sb.add(f"IFCPRODUCTDEFINITIONSHAPE($,$,(#{ft_sr}))")
+                        ft_id = sb.add(
+                            f"IFCFOOTING('{uuid_to_ifc_guid(ch.uid)}',$,'{_esc(ch.name)}',$,$,#{ft_pl},#{ft_pd},$,.PAD_FOOTING.)"
+                        )
+                        contained.append(ft_id)
+
+                elif ch.kind == "plumbing_run":
+                    s_p = props.get("start")
+                    e_p = props.get("end")
+                    d_p = props.get("diameter")
+                    el_p = props.get("elevation")
+                    if isinstance(s_p, tuple) and isinstance(e_p, tuple):
+                        sx, sy = s_p[0].to_mm(), s_p[1].to_mm()
+                        ex, ey = e_p[0].to_mm(), e_p[1].to_mm()
+                        plen = math.hypot(ex - sx, ey - sy)
+                        if plen > 1.0:
+                            rad = (d_p.to_mm() * 0.5) if hasattr(d_p, "to_mm") else 37.5
+                            pz = el_p.to_mm() if hasattr(el_p, "to_mm") else 0.0
+                            pux, puy = (ex - sx) / plen, (ey - sy) / plen
+                            # Extrude circle along horizontal pipe axis
+                            p_pt = sb.add(f"IFCCARTESIANPOINT(({sx:.3f},{sy:.3f},{pz:.3f}))")
+                            p_axis = sb.add(f"IFCDIRECTION(({pux:.6f},{puy:.6f},0.))")
+                            p_ref = sb.add(f"IFCDIRECTION(({-puy:.6f},{pux:.6f},0.))")
+                            p_ax = sb.add(f"IFCAXIS2PLACEMENT3D(#{p_pt},#{p_axis},#{p_ref})")
+                            p_pl = sb.add(f"IFCLOCALPLACEMENT(#{storey_place},#{p_ax})")
+                            p_pr = sb.add(f"IFCCIRCLEPROFILEDEF(.AREA.,$,$,{rad:.3f})")
+                            p_so = sb.add(f"IFCEXTRUDEDAREASOLID(#{p_pr},#{wcs},#{dir_z},{plen:.3f})")
+                            p_sr = sb.add(f"IFCSHAPEREPRESENTATION(#{body_subctx},'Body','SweptSolid',(#{p_so}))")
+                            p_pd = sb.add(f"IFCPRODUCTDEFINITIONSHAPE($,$,(#{p_sr}))")
+                            p_id = sb.add(
+                                f"IFCPIPESEGMENT('{uuid_to_ifc_guid(ch.uid)}',$,'{_esc(ch.name)}',$,$,#{p_pl},#{p_pd},$,.RIGIDSEGMENT.)"
+                            )
+                            contained.append(p_id)
+
+                elif ch.kind == "water_tank":
+                    orig_p = props.get("origin")
+                    if isinstance(orig_p, tuple):
+                        tx, ty = orig_p[0].to_mm(), orig_p[1].to_mm()
+                        el_p = props.get("elevation")
+                        tz = el_p.to_mm() if hasattr(el_p, "to_mm") else 0.0
+                        t_pt = sb.add(f"IFCCARTESIANPOINT(({tx:.3f},{ty:.3f},{tz:.3f}))")
+                        t_ax = sb.add(f"IFCAXIS2PLACEMENT3D(#{t_pt},#{dir_z},#{dir_x})")
+                        t_pl = sb.add(f"IFCLOCALPLACEMENT(#{storey_place},#{t_ax})")
+                        t_pr = sb.add("IFCRECTANGLEPROFILEDEF(.AREA.,$,$,1200.000,1200.000)")
+                        t_so = sb.add(f"IFCEXTRUDEDAREASOLID(#{t_pr},#{wcs},#{dir_z},1200.000)")
+                        t_sr = sb.add(f"IFCSHAPEREPRESENTATION(#{body_subctx},'Body','SweptSolid',(#{t_so}))")
+                        t_pd = sb.add(f"IFCPRODUCTDEFINITIONSHAPE($,$,(#{t_sr}))")
+                        t_id = sb.add(
+                            f"IFCFLOWSTORAGEDEVICE('{uuid_to_ifc_guid(ch.uid)}',$,'{_esc(ch.name)}',$,$,#{t_pl},#{t_pd},$)"
+                        )
+                        contained.append(t_id)
+
+                elif ch.kind == "elec_panel":
+                    orig_p = props.get("origin")
+                    if isinstance(orig_p, tuple):
+                        px, py = orig_p[0].to_mm(), orig_p[1].to_mm()
+                        e_pt = sb.add(f"IFCCARTESIANPOINT(({px:.3f},{py:.3f},1200.000))")
+                        e_ax = sb.add(f"IFCAXIS2PLACEMENT3D(#{e_pt},#{dir_z},#{dir_x})")
+                        e_pl = sb.add(f"IFCLOCALPLACEMENT(#{storey_place},#{e_ax})")
+                        e_pr = sb.add("IFCRECTANGLEPROFILEDEF(.AREA.,$,$,600.000,200.000)")
+                        e_so = sb.add(f"IFCEXTRUDEDAREASOLID(#{e_pr},#{wcs},#{dir_z},800.000)")
+                        e_sr = sb.add(f"IFCSHAPEREPRESENTATION(#{body_subctx},'Body','SweptSolid',(#{e_so}))")
+                        e_pd = sb.add(f"IFCPRODUCTDEFINITIONSHAPE($,$,(#{e_sr}))")
+                        e_id = sb.add(
+                            f"IFCELECTRICDISTRIBUTIONBOARD('{uuid_to_ifc_guid(ch.uid)}',$,'{_esc(ch.name)}',$,$,#{e_pl},#{e_pd},$,.DISTRIBUTIONBOARD.)"
+                        )
+                        contained.append(e_id)
+
+                elif ch.kind == "fire_device":
+                    orig_p = props.get("origin")
+                    if isinstance(orig_p, tuple):
+                        fx, fy = orig_p[0].to_mm(), orig_p[1].to_mm()
+                        fd_pt = sb.add(f"IFCCARTESIANPOINT(({fx:.3f},{fy:.3f},1500.000))")
+                        fd_ax = sb.add(f"IFCAXIS2PLACEMENT3D(#{fd_pt},#{dir_z},#{dir_x})")
+                        fd_pl = sb.add(f"IFCLOCALPLACEMENT(#{storey_place},#{fd_ax})")
+                        fd_pr = sb.add("IFCCIRCLEPROFILEDEF(.AREA.,$,$,120.000)")
+                        fd_so = sb.add(f"IFCEXTRUDEDAREASOLID(#{fd_pr},#{wcs},#{dir_z},250.000)")
+                        fd_sr = sb.add(f"IFCSHAPEREPRESENTATION(#{body_subctx},'Body','SweptSolid',(#{fd_so}))")
+                        fd_pd = sb.add(f"IFCPRODUCTDEFINITIONSHAPE($,$,(#{fd_sr}))")
+                        fd_id = sb.add(
+                            f"IFCALARM('{uuid_to_ifc_guid(ch.uid)}',$,'{_esc(ch.name)}',$,$,#{fd_pl},#{fd_pd},$,.USERDEFINED.)"
+                        )
+                        contained.append(fd_id)
+
         if contained:
             crefs = ",".join(f"#{i}" for i in contained)
             c_guid = uuid_to_ifc_guid(str(uuid.uuid5(uuid.UUID(lvl.uid), "contained")))
@@ -368,10 +498,11 @@ def export_project_ifc(pgeom: ProjectGeom) -> str:
         "ISO-10303-21;",
         "HEADER;",
         "FILE_DESCRIPTION(('ViewDefinition [CoordinationView_V2.0]'),'2;1');",
-        f"FILE_NAME('{_esc(pgeom.project_name)}.ifc','2027-01-01T00:00:00',('ArchLang'),('Omega AI-native visual computing'),'ArchLang v{__version__}','ArchLang IFC4 Exporter','');",
-        "FILE_SCHEMA(('IFC4'));",
+        f"FILE_NAME('{_esc(pgeom.project_name)}.ifc','2027-01-01T00:00:00',('ArchLang'),('Omega AI-native visual computing'),'ArchLang v{__version__}','ArchLang {schema_tag} Exporter','');",
+        f"FILE_SCHEMA(('{schema_tag}'));",
         "ENDSEC;",
         "DATA;",
     ]
     footer = ["ENDSEC;", "END-ISO-10303-21;"]
     return "\n".join(header + sb.lines + footer) + "\n"
+

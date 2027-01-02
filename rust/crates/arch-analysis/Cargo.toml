@@ -1,0 +1,12 @@
+[package]
+name = "arch-analysis"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+arch-types = { path = "../arch-types" }
+arch-geom2 = { path = "../arch-geom2" }
+arch-syntax = { path = "../arch-syntax" }
+arch-sema = { path = "../arch-sema" }
+arch-ir = { path = "../arch-ir" }

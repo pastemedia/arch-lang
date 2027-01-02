@@ -8,7 +8,7 @@ on:
 
 jobs:
   python:
-    name: Python tests & validators (${{ matrix.os }})
+    name: Python, FFI, WASM & OpenBIM validators (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -18,17 +18,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install package
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build native Rust FFI shared library & CLI
+        run: cargo build --manifest-path rust/Cargo.toml --release
+      - name: Install Python package
         run: python -m pip install -e .
-      - name: Run conformance, regression, and validator suites
+      - name: Run conformance, regression, validator, and v1.0 suites
         run: python -m unittest discover -s tests -v
-      - name: Validate all bundled example exports (GLB/IFC4/SVG/PDF/DXF/section)
+      - name: Validate all bundled example exports (GLB/IFC4/IFC4.3/SVG/PDF/A3 Sheets/DXF/XLSX)
         run: python scripts/validate_exports.py
-      - name: Run benchmark harness (smoke)
-        run: python benchmarks/run_benchmarks.py
+      - name: Verify AI sub-40-token patch gate & performance benchmarks
+        run: |
+          python benchmarks/ai_benchmark.py
+          python benchmarks/run_benchmarks.py
+      - name: Package VS Code extension (.vsix)
+        run: python scripts/package_vsix.py
 
   rust:
-    name: Native Rust compiler workspace (${{ matrix.os }})
+    name: Native Rust & WebAssembly kernel (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -39,12 +46,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - name: Run Rust workspace tests
         run: cargo test --workspace
-      - name: Build release binary
-        run: cargo build --release --bin arch-rs
-      - name: Smoke check examples with arch-rs
+      - name: Build release CLI & FFI cdylib
+        run: cargo build --release
+      - name: Build WebAssembly kernel (wasm32-unknown-unknown)
+        run: cargo build --target wasm32-unknown-unknown --release -p arch-wasm
+      - name: Differential check & strict 2.5D clash check across all 7 examples
         shell: bash
         run: |
-          ./target/release/arch-rs check ../examples/imphal_residence.arch
-          ./target/release/arch-rs check ../examples/two_storey_villa.arch
+          for f in ../examples/*.arch; do
+            cargo run --release --quiet -p arch-cli -- check "$f"
+            cargo run --release --quiet -p arch-cli -- clash "$f" --strict > /dev/null
+          done

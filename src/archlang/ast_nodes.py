@@ -146,8 +146,50 @@ class EntityDecl:
     closing_trivia: tuple[Trivia, ...] = field(default_factory=tuple)
 
 
-Member = Union[PropertyDecl, EntityDecl, ConstDecl, ConstraintDecl]
-TopDecl = Union[ImportDecl, ConstDecl, EntityDecl]
+@dataclass
+class ModuleDecl:
+    name: str
+    params: list[tuple[str, Expr | None]]
+    members: list["Member"]
+    span: Span
+    leading_trivia: tuple[Trivia, ...] = field(default_factory=tuple)
+    closing_trivia: tuple[Trivia, ...] = field(default_factory=tuple)
+
+
+@dataclass
+class UseDecl:
+    module_name: str
+    alias: str | None
+    args: list[tuple[str, Expr]]
+    span: Span
+    leading_trivia: tuple[Trivia, ...] = field(default_factory=tuple)
+
+
+@dataclass
+class CloneDecl:
+    kind: str
+    name: str
+    source_name: str
+    overrides: list[tuple[str, Expr]]
+    extra_members: list["Member"]
+    span: Span
+    leading_trivia: tuple[Trivia, ...] = field(default_factory=tuple)
+    closing_trivia: tuple[Trivia, ...] = field(default_factory=tuple)
+
+
+@dataclass
+class RepeatDecl:
+    var_name: str
+    start_expr: Expr
+    end_expr: Expr
+    members: list["Member"]
+    span: Span
+    leading_trivia: tuple[Trivia, ...] = field(default_factory=tuple)
+    closing_trivia: tuple[Trivia, ...] = field(default_factory=tuple)
+
+
+Member = Union[PropertyDecl, EntityDecl, ConstDecl, ConstraintDecl, ModuleDecl, UseDecl, CloneDecl, RepeatDecl]
+TopDecl = Union[ImportDecl, ConstDecl, EntityDecl, ModuleDecl]
 
 
 @dataclass
@@ -159,3 +201,4 @@ class Document:
     filename: str
     version_leading_trivia: tuple[Trivia, ...] = field(default_factory=tuple)
     trailing_trivia: tuple[Trivia, ...] = field(default_factory=tuple)
+

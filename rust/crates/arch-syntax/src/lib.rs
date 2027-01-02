@@ -29,6 +29,7 @@ pub enum TokenKind {
     Semicolon,
     Comma,
     Dot,
+    DotDot,
     Eq,
     EqEq,
     Neq,
@@ -241,7 +242,8 @@ pub fn tokenize(src: &str, file: &str, diags: &mut Vec<Diagnostic>) -> Vec<Token
             while pos < len && bytes[pos].is_ascii_digit() {
                 advance_ch(&mut pos, &mut line, &mut col);
             }
-            if pos + 1 < len && bytes[pos] == b'.' && bytes[pos + 1].is_ascii_digit() {
+            // Do not consume '..' range operator as decimal point!
+            if pos + 1 < len && bytes[pos] == b'.' && bytes[pos + 1] != b'.' && bytes[pos + 1].is_ascii_digit() {
                 advance_ch(&mut pos, &mut line, &mut col);
                 while pos < len && bytes[pos].is_ascii_digit() {
                     advance_ch(&mut pos, &mut line, &mut col);
@@ -269,6 +271,8 @@ pub fn tokenize(src: &str, file: &str, diags: &mut Vec<Diagnostic>) -> Vec<Token
         }
 
         if tokens.last().map(|t| &t.kind) == Some(&TokenKind::Number) {
+            // Note: do NOT greedily turn `in` into inches unit when inside `repeat i in 0..3` —
+            // `repeat <ident> in` has `Ident` before `in`, not `Number`, so `Number` followed by `in` remains `1 in`.
             if let Some(u) = match_unit_at(src, pos) {
                 if u != "%" {
                     for _ in 0..u.len() {
@@ -312,6 +316,7 @@ pub fn tokenize(src: &str, file: &str, diags: &mut Vec<Diagnostic>) -> Vec<Token
 
         let two = if pos + 1 < len { &src[pos..pos + 2] } else { "" };
         let two_kind = match two {
+            ".." => Some(TokenKind::DotDot),
             "==" => Some(TokenKind::EqEq),
             "!=" => Some(TokenKind::Neq),
             "<=" => Some(TokenKind::Lte),
@@ -410,18 +415,97 @@ pub enum Expr {
     Binary(String, Box<Expr>, Box<Expr>, Span),
 }
 
+impl Expr {
+    pub fn span(&self) -> &Span {
+        match self {
+            Expr::Quantity(_, _, s)
+            | Expr::Number(_, s)
+            | Expr::Str(_, s)
+            | Expr::Bool(_, s)
+            | Expr::Ident(_, s)
+            | Expr::Ref(_, s)
+            | Expr::Call(_, _, s)
+            | Expr::Tuple(_, s)
+            | Expr::List(_, s)
+            | Expr::Unary(_, _, s)
+            | Expr::Binary(_, _, _, s) => s,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ModuleDecl {
+    pub name: String,
+    pub params: Vec<(String, Option<Expr>)>,
+    pub members: Vec<Member>,
+    pub span: Span,
+    pub leading: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct UseDecl {
+    pub module_name: String,
+    pub alias: Option<String>,
+    pub args: Vec<(String, Expr)>,
+    pub span: Span,
+    pub leading: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct CloneDecl {
+    pub kind: String,
+    pub name: String,
+    pub source_name: String,
+    pub overrides: Vec<(String, Expr)>,
+    pub extra_members: Vec<Member>,
+    pub span: Span,
+    pub leading: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct RepeatDecl {
+    pub var_name: String,
+    pub start_expr: Expr,
+    pub end_expr: Expr,
+    pub members: Vec<Member>,
+    pub span: Span,
+    pub leading: Vec<String>,
+}
+
 #[derive(Debug, Clone)]
 pub enum Member {
-    Property { key: String, value: Expr, span: Span, leading: Vec<String> },
+    Property {
+        key: String,
+        key_span: Span,
+        value: Expr,
+        span: Span,
+        leading: Vec<String>,
+    },
     Entity(EntityDecl),
-    Const { name: String, value: Expr, span: Span, leading: Vec<String> },
-    Constraint { kind: String, expr: Expr, weight: Option<String>, span: Span, leading: Vec<String> },
+    Const {
+        name: String,
+        value: Expr,
+        span: Span,
+        leading: Vec<String>,
+    },
+    Constraint {
+        kind: String,
+        expr: Expr,
+        weight: Option<String>,
+        span: Span,
+        leading: Vec<String>,
+    },
+    Module(ModuleDecl),
+    Use(UseDecl),
+    Clone(CloneDecl),
+    Repeat(RepeatDecl),
 }
 
 #[derive(Debug, Clone)]
 pub struct EntityDecl {
     pub kind: String,
     pub name: String,
+    pub name_span: Span,
     pub members: Vec<Member>,
     pub span: Span,
     pub leading: Vec<String>,
@@ -431,6 +515,7 @@ pub struct EntityDecl {
 pub enum TopDecl {
     Import { path: String, alias: String, span: Span, leading: Vec<String> },
     Const { name: String, value: Expr, span: Span, leading: Vec<String> },
+    Module(ModuleDecl),
     Entity(EntityDecl),
 }
 
@@ -468,8 +553,11 @@ impl<'a> Parser<'a> {
     fn cur(&self) -> &Token {
         &self.tokens[self.idx.min(self.tokens.len() - 1)]
     }
+    fn peek(&self, off: usize) -> &Token {
+        &self.tokens[(self.idx + off).min(self.tokens.len() - 1)]
+    }
     fn peek_kind(&self, off: usize) -> TokenKind {
-        self.tokens[(self.idx + off).min(self.tokens.len() - 1)].kind.clone()
+        self.peek(off).kind.clone()
     }
     fn advance(&mut self) -> Token {
         let t = self.cur().clone();
@@ -528,8 +616,12 @@ impl<'a> Parser<'a> {
                     let kw = self.advance();
                     let leading = comments_from(&kw.leading_trivia);
                     let path = self.expect(TokenKind::StringLit, "import path").map(|t| t.text.trim_matches('"').to_string()).unwrap_or_default();
-                    self.expect(TokenKind::As, "'as'");
-                    let alias = self.expect(TokenKind::Ident, "alias").map(|t| t.text).unwrap_or_default();
+                    let alias = if self.cur().kind == TokenKind::As {
+                        self.advance();
+                        self.expect(TokenKind::Ident, "alias").map(|t| t.text).unwrap_or_default()
+                    } else {
+                        path.rsplit('/').next().unwrap_or(&path).trim_end_matches(".arch").replace('-', "_")
+                    };
                     let end = self.expect(TokenKind::Semicolon, "';'").map(|t| t.span.end_byte).unwrap_or(kw.span.end_byte);
                     let mut sp = kw.span;
                     sp.end_byte = end;
@@ -538,6 +630,13 @@ impl<'a> Parser<'a> {
                 TokenKind::Let => {
                     if let Some(Member::Const { name, value, span, leading }) = self.parse_const() {
                         declarations.push(TopDecl::Const { name, value, span, leading });
+                    }
+                }
+                TokenKind::Ident if self.cur().text == "module" && self.peek_kind(1) == TokenKind::Ident && matches!(self.peek_kind(2), TokenKind::LParen | TokenKind::LBrace) => {
+                    if let Some(m) = self.parse_module() {
+                        declarations.push(TopDecl::Module(m));
+                    } else {
+                        self.sync_top();
                     }
                 }
                 TokenKind::Ident => {
@@ -571,11 +670,172 @@ impl<'a> Parser<'a> {
         Some(Member::Const { name, value, span, leading })
     }
 
-    fn parse_entity(&mut self) -> Option<EntityDecl> {
+    fn parse_module(&mut self) -> Option<ModuleDecl> {
+        let kw = self.advance(); // 'module'
+        let leading = comments_from(&kw.leading_trivia);
+        let name_tok = self.expect(TokenKind::Ident, "module identifier")?;
+        let mut params: Vec<(String, Option<Expr>)> = Vec::new();
+        if self.cur().kind == TokenKind::LParen {
+            self.advance();
+            while !matches!(self.cur().kind, TokenKind::RParen | TokenKind::Eof) {
+                let ptok = self.expect(TokenKind::Ident, "parameter identifier")?;
+                let mut def = None;
+                if matches!(self.cur().kind, TokenKind::Colon | TokenKind::Eq) {
+                    self.advance();
+                    def = self.parse_expr();
+                }
+                params.push((ptok.text, def));
+                if self.cur().kind == TokenKind::Comma {
+                    self.advance();
+                } else {
+                    break;
+                }
+            }
+            self.expect(TokenKind::RParen, "')'");
+        }
+        self.expect(TokenKind::LBrace, "'{'")?;
+        let members = self.parse_member_list();
+        let rb = self.expect(TokenKind::RBrace, "'}'");
+        let mut span = kw.span;
+        if let Some(r) = rb {
+            span.end_byte = r.span.end_byte;
+        }
+        Some(ModuleDecl { name: name_tok.text, params, members, span, leading })
+    }
+
+    fn parse_use(&mut self) -> Option<UseDecl> {
+        let kw = self.advance(); // 'use'
+        let leading = comments_from(&kw.leading_trivia);
+        let mod_tok = self.expect(TokenKind::Ident, "module identifier")?;
+        let mut alias = None;
+        if self.cur().kind == TokenKind::As {
+            self.advance();
+            alias = self.expect(TokenKind::Ident, "alias").map(|t| t.text);
+        }
+        let mut args = Vec::new();
+        if self.cur().kind == TokenKind::LParen {
+            self.advance();
+            while !matches!(self.cur().kind, TokenKind::RParen | TokenKind::Eof) {
+                let ktok = self.expect(TokenKind::Ident, "argument name")?;
+                if matches!(self.cur().kind, TokenKind::Colon | TokenKind::Eq) {
+                    self.advance();
+                } else {
+                    self.expect(TokenKind::Colon, "':'");
+                }
+                if let Some(val) = self.parse_expr() {
+                    args.push((ktok.text, val));
+                }
+                if self.cur().kind == TokenKind::Comma {
+                    self.advance();
+                } else {
+                    break;
+                }
+            }
+            self.expect(TokenKind::RParen, "')'");
+        }
+        if alias.is_none() && self.cur().kind == TokenKind::As {
+            self.advance();
+            alias = self.expect(TokenKind::Ident, "alias").map(|t| t.text);
+        }
+        let semi = self.expect(TokenKind::Semicolon, "';'");
+        let mut span = kw.span;
+        if let Some(s) = semi {
+            span.end_byte = s.span.end_byte;
+        }
+        Some(UseDecl { module_name: mod_tok.text, alias, args, span, leading })
+    }
+
+    fn parse_clone(&mut self) -> Option<CloneDecl> {
         let kind_tok = self.advance();
         let leading = comments_from(&kind_tok.leading_trivia);
-        let name = self.expect(TokenKind::Ident, "entity identifier")?.text;
+        let name_tok = self.expect(TokenKind::Ident, "cloned entity identifier")?;
+        self.expect(TokenKind::Eq, "'='")?;
+        let ckw = self.expect(TokenKind::Ident, "'clone'")?;
+        if ckw.text != "clone" {
+            self.diags.push(Diagnostic::error("E1002", format!("Expected 'clone(...)', found '{}'", ckw.text), Some(ckw.span)));
+            return None;
+        }
+        self.expect(TokenKind::LParen, "'('")?;
+        let src_tok = self.expect(TokenKind::Ident, "source entity identifier")?;
+        let mut overrides = Vec::new();
+        while self.cur().kind == TokenKind::Comma {
+            self.advance();
+            if self.cur().kind == TokenKind::RParen {
+                break;
+            }
+            let ktok = self.expect(TokenKind::Ident, "override property key")?;
+            if matches!(self.cur().kind, TokenKind::Colon | TokenKind::Eq) {
+                self.advance();
+            } else {
+                self.expect(TokenKind::Colon, "':'");
+            }
+            if let Some(v) = self.parse_expr() {
+                overrides.push((ktok.text, v));
+            }
+        }
+        let rp = self.expect(TokenKind::RParen, "')'");
+        let mut extra_members = Vec::new();
+        let mut span = kind_tok.span;
+        if self.cur().kind == TokenKind::LBrace {
+            self.advance();
+            extra_members = self.parse_member_list();
+            let rb = self.expect(TokenKind::RBrace, "'}'");
+            if let Some(r) = rb {
+                span.end_byte = r.span.end_byte;
+            }
+            if self.cur().kind == TokenKind::Semicolon {
+                let s = self.advance();
+                span.end_byte = s.span.end_byte;
+            }
+        } else {
+            let s = self.expect(TokenKind::Semicolon, "';'");
+            if let Some(semi) = s {
+                span.end_byte = semi.span.end_byte;
+            } else if let Some(r) = rp {
+                span.end_byte = r.span.end_byte;
+            }
+        }
+        Some(CloneDecl {
+            kind: kind_tok.text,
+            name: name_tok.text,
+            source_name: src_tok.text,
+            overrides,
+            extra_members,
+            span,
+            leading,
+        })
+    }
+
+    fn parse_repeat(&mut self) -> Option<RepeatDecl> {
+        let kw = self.advance(); // 'repeat'
+        let leading = comments_from(&kw.leading_trivia);
+        let var_tok = self.expect(TokenKind::Ident, "loop variable")?;
+        let in_tok = self.expect(TokenKind::Ident, "'in'")?;
+        if in_tok.text != "in" {
+            self.diags.push(Diagnostic::error("E1002", format!("Expected 'in' after repeat variable, found '{}'", in_tok.text), Some(in_tok.span)));
+            return None;
+        }
+        let start_expr = self.parse_expr()?;
+        self.expect(TokenKind::DotDot, "'..'")?;
+        let end_expr = self.parse_expr()?;
         self.expect(TokenKind::LBrace, "'{'")?;
+        let members = self.parse_member_list();
+        let rb = self.expect(TokenKind::RBrace, "'}'");
+        let mut span = kw.span;
+        if let Some(r) = rb {
+            span.end_byte = r.span.end_byte;
+        }
+        Some(RepeatDecl {
+            var_name: var_tok.text,
+            start_expr,
+            end_expr,
+            members,
+            span,
+            leading,
+        })
+    }
+
+    fn parse_member_list(&mut self) -> Vec<Member> {
         let mut members = Vec::new();
         while !matches!(self.cur().kind, TokenKind::RBrace | TokenKind::Eof) {
             match self.cur().kind {
@@ -605,30 +865,58 @@ impl<'a> Parser<'a> {
                     }
                 }
                 TokenKind::Ident => {
-                    match self.peek_kind(1) {
-                        TokenKind::Colon => {
-                            let kt = self.advance();
-                            let lead = comments_from(&kt.leading_trivia);
-                            self.advance(); // ':'
-                            if let Some(val) = self.parse_expr() {
-                                let end = self.expect(TokenKind::Semicolon, "';'").map(|t| t.span.end_byte).unwrap_or(kt.span.end_byte);
-                                let mut span = kt.span;
-                                span.end_byte = end;
-                                members.push(Member::Property { key: kt.text, value: val, span, leading: lead });
-                            } else {
-                                self.sync();
-                            }
-                        }
-                        TokenKind::Ident => {
-                            if let Some(e) = self.parse_entity() {
-                                members.push(Member::Entity(e));
-                            } else {
-                                self.sync();
-                            }
-                        }
-                        _ => {
-                            self.diags.push(Diagnostic::error("E1002", format!("Expected ':' or entity name after '{}'", self.cur().text), Some(self.cur().span.clone())));
+                    let txt = self.cur().text.as_str();
+                    if txt == "module" && self.peek_kind(1) == TokenKind::Ident && matches!(self.peek_kind(2), TokenKind::LParen | TokenKind::LBrace) {
+                        if let Some(m) = self.parse_module() {
+                            members.push(Member::Module(m));
+                        } else {
                             self.sync();
+                        }
+                    } else if txt == "use" && self.peek_kind(1) == TokenKind::Ident {
+                        if let Some(u) = self.parse_use() {
+                            members.push(Member::Use(u));
+                        } else {
+                            self.sync();
+                        }
+                    } else if txt == "repeat" && self.peek_kind(1) == TokenKind::Ident && self.peek(2).text == "in" {
+                        if let Some(r) = self.parse_repeat() {
+                            members.push(Member::Repeat(r));
+                        } else {
+                            self.sync();
+                        }
+                    } else if self.peek_kind(1) == TokenKind::Ident && self.peek_kind(2) == TokenKind::Eq {
+                        if let Some(c) = self.parse_clone() {
+                            members.push(Member::Clone(c));
+                        } else {
+                            self.sync();
+                        }
+                    } else {
+                        match self.peek_kind(1) {
+                            TokenKind::Colon => {
+                                let kt = self.advance();
+                                let lead = comments_from(&kt.leading_trivia);
+                                let key_span = kt.span.clone();
+                                self.advance(); // ':'
+                                if let Some(val) = self.parse_expr() {
+                                    let end = self.expect(TokenKind::Semicolon, "';'").map(|t| t.span.end_byte).unwrap_or(kt.span.end_byte);
+                                    let mut span = kt.span;
+                                    span.end_byte = end;
+                                    members.push(Member::Property { key: kt.text, key_span, value: val, span, leading: lead });
+                                } else {
+                                    self.sync();
+                                }
+                            }
+                            TokenKind::Ident => {
+                                if let Some(e) = self.parse_entity() {
+                                    members.push(Member::Entity(e));
+                                } else {
+                                    self.sync();
+                                }
+                            }
+                            _ => {
+                                self.diags.push(Diagnostic::error("E1002", format!("Expected ':' or entity name after '{}'", self.cur().text), Some(self.cur().span.clone())));
+                                self.sync();
+                            }
                         }
                     }
                 }
@@ -638,12 +926,23 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        members
+    }
+
+    fn parse_entity(&mut self) -> Option<EntityDecl> {
+        let kind_tok = self.advance();
+        let leading = comments_from(&kind_tok.leading_trivia);
+        let name_tok = self.expect(TokenKind::Ident, "entity identifier")?;
+        let name_span = name_tok.span.clone();
+        let name = name_tok.text;
+        self.expect(TokenKind::LBrace, "'{'")?;
+        let members = self.parse_member_list();
         let rb = self.expect(TokenKind::RBrace, "'}'");
         let mut span = kind_tok.span;
         if let Some(r) = rb {
             span.end_byte = r.span.end_byte;
         }
-        Some(EntityDecl { kind: kind_tok.text, name, members, span, leading })
+        Some(EntityDecl { kind: kind_tok.text, name, name_span, members, span, leading })
     }
 
     fn parse_expr(&mut self) -> Option<Expr> { self.parse_eq() }
@@ -652,7 +951,9 @@ impl<'a> Parser<'a> {
         while matches!(self.cur().kind, TokenKind::EqEq | TokenKind::Neq) {
             let op = self.advance();
             let right = self.parse_cmp()?;
-            left = Expr::Binary(op.text, Box::new(left), Box::new(right), op.span);
+            let mut sp = left.span().clone();
+            sp.end_byte = right.span().end_byte;
+            left = Expr::Binary(op.text, Box::new(left), Box::new(right), sp);
         }
         Some(left)
     }
@@ -661,7 +962,9 @@ impl<'a> Parser<'a> {
         while matches!(self.cur().kind, TokenKind::Lt | TokenKind::Lte | TokenKind::Gt | TokenKind::Gte) {
             let op = self.advance();
             let right = self.parse_sum()?;
-            left = Expr::Binary(op.text, Box::new(left), Box::new(right), op.span);
+            let mut sp = left.span().clone();
+            sp.end_byte = right.span().end_byte;
+            left = Expr::Binary(op.text, Box::new(left), Box::new(right), sp);
         }
         Some(left)
     }
@@ -670,7 +973,9 @@ impl<'a> Parser<'a> {
         while matches!(self.cur().kind, TokenKind::Plus | TokenKind::Minus) {
             let op = self.advance();
             let right = self.parse_prod()?;
-            left = Expr::Binary(op.text, Box::new(left), Box::new(right), op.span);
+            let mut sp = left.span().clone();
+            sp.end_byte = right.span().end_byte;
+            left = Expr::Binary(op.text, Box::new(left), Box::new(right), sp);
         }
         Some(left)
     }
@@ -679,7 +984,9 @@ impl<'a> Parser<'a> {
         while matches!(self.cur().kind, TokenKind::Star | TokenKind::Slash) {
             let op = self.advance();
             let right = self.parse_unary()?;
-            left = Expr::Binary(op.text, Box::new(left), Box::new(right), op.span);
+            let mut sp = left.span().clone();
+            sp.end_byte = right.span().end_byte;
+            left = Expr::Binary(op.text, Box::new(left), Box::new(right), sp);
         }
         Some(left)
     }
@@ -687,7 +994,9 @@ impl<'a> Parser<'a> {
         if matches!(self.cur().kind, TokenKind::Minus | TokenKind::Bang) {
             let op = self.advance();
             let inner = self.parse_unary()?;
-            return Some(Expr::Unary(op.text, Box::new(inner), op.span));
+            let mut sp = op.span.clone();
+            sp.end_byte = inner.span().end_byte;
+            return Some(Expr::Unary(op.text, Box::new(inner), sp));
         }
         self.parse_primary()
     }
@@ -715,13 +1024,23 @@ impl<'a> Parser<'a> {
             TokenKind::At => {
                 let at = self.advance();
                 let first = self.expect(TokenKind::Ident, "identifier after '@'")?;
+                let mut end_b = first.span.end_byte;
                 let mut parts = vec![first.text];
                 while self.cur().kind == TokenKind::Dot {
                     self.advance();
-                    let nxt = self.expect(TokenKind::Ident, "identifier after '.'")?;
-                    parts.push(nxt.text);
+                    if matches!(self.cur().kind, TokenKind::Ident | TokenKind::Number) {
+                        let nxt = self.advance();
+                        end_b = nxt.span.end_byte;
+                        parts.push(nxt.text);
+                    } else {
+                        let nxt = self.expect(TokenKind::Ident, "identifier after '.'")?;
+                        end_b = nxt.span.end_byte;
+                        parts.push(nxt.text);
+                    }
                 }
-                Some(Expr::Ref(parts, at.span))
+                let mut sp = at.span;
+                sp.end_byte = end_b;
+                Some(Expr::Ref(parts, sp))
             }
             TokenKind::Ident => {
                 self.advance();
@@ -735,8 +1054,12 @@ impl<'a> Parser<'a> {
                             args.push(self.parse_expr()?);
                         }
                     }
-                    self.expect(TokenKind::RParen, "')'");
-                    Some(Expr::Call(tok.text, args, tok.span))
+                    let rp = self.expect(TokenKind::RParen, "')'");
+                    let mut sp = tok.span;
+                    if let Some(r) = rp {
+                        sp.end_byte = r.span.end_byte;
+                    }
+                    Some(Expr::Call(tok.text, args, sp))
                 } else {
                     Some(Expr::Ident(tok.text, tok.span))
                 }
@@ -750,11 +1073,34 @@ impl<'a> Parser<'a> {
                         self.advance();
                         elems.push(self.parse_expr()?);
                     }
-                    self.expect(TokenKind::RParen, "')'");
-                    Some(Expr::Tuple(elems, lp.span))
+                    let rp = self.expect(TokenKind::RParen, "')'");
+                    let mut sp = lp.span;
+                    if let Some(r) = rp {
+                        sp.end_byte = r.span.end_byte;
+                    }
+                    Some(Expr::Tuple(elems, sp))
                 } else {
-                    self.expect(TokenKind::RParen, "')'");
-                    Some(first)
+                    let rp = self.expect(TokenKind::RParen, "')'");
+                    let mut inner = first;
+                    if let Some(r) = rp {
+                        match &mut inner {
+                            Expr::Quantity(_, _, s)
+                            | Expr::Number(_, s)
+                            | Expr::Str(_, s)
+                            | Expr::Bool(_, s)
+                            | Expr::Ident(_, s)
+                            | Expr::Ref(_, s)
+                            | Expr::Call(_, _, s)
+                            | Expr::Tuple(_, s)
+                            | Expr::List(_, s)
+                            | Expr::Unary(_, _, s)
+                            | Expr::Binary(_, _, _, s) => {
+                                s.start_byte = lp.span.start_byte;
+                                s.end_byte = r.span.end_byte;
+                            }
+                        }
+                    }
+                    Some(inner)
                 }
             }
             TokenKind::LBracket => {
@@ -768,8 +1114,12 @@ impl<'a> Parser<'a> {
                         elems.push(self.parse_expr()?);
                     }
                 }
-                self.expect(TokenKind::RBracket, "']'");
-                Some(Expr::List(elems, lb.span))
+                let rb = self.expect(TokenKind::RBracket, "']'");
+                let mut sp = lb.span;
+                if let Some(r) = rb {
+                    sp.end_byte = r.span.end_byte;
+                }
+                Some(Expr::List(elems, sp))
             }
             _ => {
                 self.diags.push(Diagnostic::error("E1002", format!("Expected expression, found '{}'", tok.text), Some(tok.span)));
@@ -795,28 +1145,83 @@ pub fn format_expr(e: &Expr) -> String {
     }
 }
 
+fn fmt_module(m: &ModuleDecl, depth: usize, out: &mut Vec<String>) {
+    let ind = "  ".repeat(depth);
+    for c in &m.leading { out.push(format!("{}{}", ind, c)); }
+    let pstr = m.params.iter().map(|(k, d)| {
+        match d {
+            Some(v) => format!("{}: {}", k, format_expr(v)),
+            None => k.clone(),
+        }
+    }).collect::<Vec<_>>().join(", ");
+    out.push(format!("{}module {}({}) {{", ind, m.name, pstr));
+    for sub in &m.members {
+        fmt_member(sub, depth + 1, out);
+    }
+    out.push(format!("{}}}", ind));
+}
+
+fn fmt_member(m: &Member, depth: usize, out: &mut Vec<String>) {
+    let sub = "  ".repeat(depth);
+    match m {
+        Member::Property { key, value, leading, .. } => {
+            for c in leading { out.push(format!("{}{}", sub, c)); }
+            out.push(format!("{}{}: {};", sub, key, format_expr(value)));
+        }
+        Member::Const { name, value, leading, .. } => {
+            for c in leading { out.push(format!("{}{}", sub, c)); }
+            out.push(format!("{}let {} = {};", sub, name, format_expr(value)));
+        }
+        Member::Constraint { kind, expr, weight, leading, .. } => {
+            for c in leading { out.push(format!("{}{}", sub, c)); }
+            let w = weight.as_ref().map(|x| format!(" weight {}", x)).unwrap_or_default();
+            out.push(format!("{}{} {}{};", sub, kind, format_expr(expr), w));
+        }
+        Member::Entity(ch) => fmt_entity(ch, depth, out),
+        Member::Module(md) => fmt_module(md, depth, out),
+        Member::Use(u) => {
+            for c in &u.leading { out.push(format!("{}{}", sub, c)); }
+            let astr = if u.args.is_empty() {
+                String::new()
+            } else {
+                format!("({})", u.args.iter().map(|(k, v)| format!("{}: {}", k, format_expr(v))).collect::<Vec<_>>().join(", "))
+            };
+            let al = u.alias.as_ref().map(|a| format!(" as {}", a)).unwrap_or_default();
+            out.push(format!("{}use {}{}{};", sub, u.module_name, astr, al));
+        }
+        Member::Clone(cl) => {
+            for c in &cl.leading { out.push(format!("{}{}", sub, c)); }
+            let mut cargs = vec![cl.source_name.clone()];
+            for (k, v) in &cl.overrides {
+                cargs.push(format!("{}: {}", k, format_expr(v)));
+            }
+            if cl.extra_members.is_empty() {
+                out.push(format!("{}{} {} = clone({});", sub, cl.kind, cl.name, cargs.join(", ")));
+            } else {
+                out.push(format!("{}{} {} = clone({}) {{", sub, cl.kind, cl.name, cargs.join(", ")));
+                for em in &cl.extra_members {
+                    fmt_member(em, depth + 1, out);
+                }
+                out.push(format!("{}}}", sub));
+            }
+        }
+        Member::Repeat(rp) => {
+            for c in &rp.leading { out.push(format!("{}{}", sub, c)); }
+            out.push(format!("{}repeat {} in {}..{} {{", sub, rp.var_name, format_expr(&rp.start_expr), format_expr(&rp.end_expr)));
+            for rm in &rp.members {
+                fmt_member(rm, depth + 1, out);
+            }
+            out.push(format!("{}}}", sub));
+        }
+    }
+}
+
 fn fmt_entity(e: &EntityDecl, depth: usize, out: &mut Vec<String>) {
     let ind = "  ".repeat(depth);
     for c in &e.leading { out.push(format!("{}{}", ind, c)); }
     out.push(format!("{}{} {} {{", ind, e.kind, e.name));
-    let sub = "  ".repeat(depth + 1);
     for m in &e.members {
-        match m {
-            Member::Property { key, value, leading, .. } => {
-                for c in leading { out.push(format!("{}{}", sub, c)); }
-                out.push(format!("{}{}: {};", sub, key, format_expr(value)));
-            }
-            Member::Const { name, value, leading, .. } => {
-                for c in leading { out.push(format!("{}{}", sub, c)); }
-                out.push(format!("{}let {} = {};", sub, name, format_expr(value)));
-            }
-            Member::Constraint { kind, expr, weight, leading, .. } => {
-                for c in leading { out.push(format!("{}{}", sub, c)); }
-                let w = weight.as_ref().map(|x| format!(" weight {}", x)).unwrap_or_default();
-                out.push(format!("{}{} {}{};", sub, kind, format_expr(expr), w));
-            }
-            Member::Entity(ch) => fmt_entity(ch, depth + 1, out),
-        }
+        fmt_member(m, depth + 1, out);
     }
     out.push(format!("{}}}", ind));
 }
@@ -834,6 +1239,7 @@ pub fn format_document(doc: &Document) -> String {
                 out.extend(leading.clone());
                 out.push(format!("let {} = {};", name, format_expr(value)));
             }
+            TopDecl::Module(m) => fmt_module(m, 0, &mut out),
             TopDecl::Entity(e) => fmt_entity(e, 0, &mut out),
         }
     }
@@ -847,11 +1253,24 @@ mod tests {
 
     #[test]
     fn parses_and_formats_preserving_header_comment() {
-        let src = "// header\n@version 0.3;\nproject p {\n  units: mm;\n}\n";
+        let src = "// header\n@version 1.0;\nproject p {\n  units: mm;\n}\n";
         let mut diags = Vec::new();
         let doc = parse_source(src, "test.arch", &mut diags);
         assert!(diags.is_empty(), "{:?}", diags);
         let fmt = format_document(&doc);
-        assert!(fmt.starts_with("// header\n@version 0.3;"));
+        assert!(fmt.starts_with("// header\n@version 1.0;"));
+    }
+
+    #[test]
+    fn parses_parametric_constructs() {
+        let src = "@version 1.0;\nproject p {\n  units: mm;\n  grid G { x: [(\"A\", 0mm)]; y: [(\"1\", 0mm)]; }\n  module m(h: 3000mm) { column C1 { origin: @G.A1; size: (300mm, 300mm); height: h; } }\n  level l1 {\n    elevation: 0mm;\n    height: 3000mm;\n    use m(h: 3000mm) as f;\n    repeat i in 0..2 { furniture b { asset: \"box\"; origin: (0mm + i * 500mm, 0mm); size: (400mm, 400mm); height: 400mm; } }\n  }\n  level l2 = clone(l1, elevation: 3000mm);\n}\n";
+        let mut diags = Vec::new();
+        let doc = parse_source(src, "param.arch", &mut diags);
+        assert!(diags.is_empty(), "{:?}", diags);
+        let fmt = format_document(&doc);
+        assert!(fmt.contains("module m("));
+        assert!(fmt.contains("use m("));
+        assert!(fmt.contains("repeat i in 0..2"));
+        assert!(fmt.contains("level l2 = clone(l1, elevation: 3000mm);"));
     }
 }

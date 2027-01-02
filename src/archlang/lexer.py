@@ -36,6 +36,7 @@ class TokenKind(str, Enum):
     SEMICOLON = "SEMICOLON"
     COMMA = "COMMA"
     DOT = "DOT"
+    DOTDOT = "DOTDOT"
     EQ = "EQ"
     EQEQ = "EQEQ"
     NEQ = "NEQ"
@@ -339,6 +340,7 @@ class Lexer:
                 "!=": TokenKind.NEQ,
                 "<=": TokenKind.LTE,
                 ">=": TokenKind.GTE,
+                "..": TokenKind.DOTDOT,
             }
             if two in two_map:
                 self._advance(2)

@@ -13,3 +13,4 @@ arch-types = { path = "../arch-types" }
 arch-syntax = { path = "../arch-syntax" }
 arch-sema = { path = "../arch-sema" }
 arch-ir = { path = "../arch-ir" }
+arch-analysis = { path = "../arch-analysis" }

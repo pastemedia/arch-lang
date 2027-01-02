@@ -1,45 +1,44 @@
-# ArchLang v0.5.0 + ArchStudio
+# ArchLang v1.0.0 + ArchStudio
 
-Deterministic, typed architectural domain-specific language (`.arch`), compiler (Python reference engine + zero-dependency native Rust `arch-rs` workspace), OR-Tools CP-SAT layout solver, conceptual structure/plumbing/electrical/fire pre-checks, BIM/IFC4 & CAD exporters, MCP AI tool server, and offline/live **ArchStudio** workspace.
+Deterministic, typed **Architecture-as-Code** language (`.arch`), unified Python + pure-`std` Rust / WebAssembly kernel (`arch` + `arch-rs` + `ctypes` FFI + `286 KB` `arch_core.wasm`), OR-Tools CP-SAT v2 multi-objective Pareto layout solver, obstacle-avoiding Dijkstra walking-path egress, 2.5D/3D swept clash detection with `< 40`-token Compact Patch auto-fix, executable 3D 12-DOF space-frame FEA & Eco-Niwas Samhita RETV screening, verified `IFC4` / `IFC4X3_ADD2` & DXF bidirectional interoperability, IS-1200 / CPWD `.xlsx` BOQ, practice-grade A4–A1 PDF drawing sets, MCP AI server, LSP + VS Code extension, and bidirectional **ArchStudio**.
 
-> **Safety & Scope Notice:** ArchLang is a **conceptual design, coordination, and quantity-takeoff tool**. Structural sizing, Seismic Zone V ductile detailing (`IS 1893` / `IS 13920`), hydraulic/plumbing sizing, electrical single-line diagrams, fire/egress NOC, and municipal bylaw approvals **must** be designed and certified by licensed professionals before construction.
+> **Safety & Scope Notice:** ArchLang is a **conceptual architectural design, multi-discipline coordination, preliminary structural/climate screening, and quantity-takeoff tool**. Elastic 3D frame forces, seismic soft-storey checks (`IS 1893` / `IS 13920`), hydraulic/plumbing sizing, electrical single-line diagrams, walking egress / fire NOC, and municipal bylaw submissions **must** be designed, verified, and certified by licensed architects and engineers before construction.
 
 ---
 
-## New in v0.5.0
+## Six Pillars of ArchLang v1.0.0
 
-* **Clash detection (`arch clash [--json] [--strict]`, `archclash/0.2`):** column vs door/window openings, column vs furniture, column vs stair, electrical panel inside wet rooms (bathroom/toilet/kitchen/utility, excluding utility rooms named *elec/panel/meter*), and pipe vs beam / pipe vs footing. **Method: 2D plan overlap + Z-range filtering** — pipes need an `elevation` (centreline relative to level) for a vertical check; without it an `INFO` finding is emitted instead of a guess. Beams use their soffit `elevation` (default level height − depth); footings use `elevation` (top, default −1500 mm). `--strict` exits `3` on any clash error (CI).
-* **Analytical model (`arch analytical`, `archanalytical/0.2`):** ETABS/OpenSees-oriented stick model — nodes at column centroids, fixed supports at the base level only, beams on the framing plane snapped to column nodes and split at intermediate columns, slabs with holes and conceptual DL/LL. The summary reports `connected_components`, `unsnapped_beam_ends`, and `base_columns_without_footing` so disconnected frames are visible, not hidden.
-* **Engineering v0.3 (`archeng/0.3`):** Voronoi tributary-area column loads (`ENG-STR-04`) and undersized-footing warnings (`ENG-STR-05`, 150 kPa assumed SBC); voltage drop from circuit `length` with single-/three-phase mV/A/m tables (`ENG-ELC-03`, assumed 15 m flagged by `ENG-ELC-04`); per-room daylight ratio (`ENG-DAY-01`); straight-line room-to-exit distance using stairs + exterior doors only (`ENG-FIR-04/05/06`).
-* **Drawing set (`arch sheets -o set.pdf`):** cover + index, one plan per level, and a room/opening schedule paginated over `A-SCH1..N` (no silent truncation).
-* **Import & data:** `arch import-dxf plan.dxf -o plan.arch` (ASCII `LINE`/`LWPOLYLINE`, honours `$INSUNITS`), `arch boq-csv` per-line takeoff CSV (level, category, material, gross/net qty, rate, total, rate status), `arch watch file.arch [--once]` re-runs check/clash/engineer on save.
-* **Tooling:** MCP tools `arch_clash`, `arch_engineer`, `arch_scenarios`, `arch_analytical`; LSP hover on entity keywords (required/optional keys, children) and key/unit completion; studio endpoints `/api/clash` and `/api/engineer`; IFC4 `Pset_WallCommon` / `Pset_SlabCommon`.
-* **Rule pack:** `rules/india_nbc2016_general.archrule` — conceptual NBC 2016 Part 3 screening values (room areas, door width, clear height, glazing) plus manual-review gates; not a statutory pack.
-* **Schema additions (optional keys):** `footing.elevation`, `plumbing_run.elevation`, `elec_circuit.length`.
+### 1. Parametric Abstraction & Spec-Synced Grammar (`spec/grammar.ebnf`)
+* **First-class Structural Grids (`grid`):** Declare named axes (`x: [("A", 0mm), ("B", 4850mm)]`, `y: [...]`, optional `origin` & `rotation`) and place columns, beams, walls, or rooms at exact intersections via `@G.B2` + 2D vector arithmetic (`(@G.B2 + (150mm, 150mm))`, `offset(@G.A1, 150mm, 0mm)`).
+* **Parameterized `module` & `use`:** Encapsulate reusable structural frames, wet cores, or apartment bays (`module frame(col_h: 3000mm) { ... }`) and instantiate them across storeys (`use frame(col_h: flr_h) as frm;`).
+* **Typical-Floor `clone(...)` & Bounded `repeat`:** Express multi-storey towers without copy-paste (`level second = clone(first, elevation: 6000mm, label: "Second Floor");`) and generate regular bays via `repeat i in 0..2 { ... }`.
+* **CI-Verified Grammar Sync:** `spec/grammar.ebnf` is tested in CI against all 19 dimensional units (`UNIT_TABLE`), all 25 entity types (`ENTITY_SCHEMA`), and parametric keywords.
 
-### Known limitations / v0.6 roadmap
+### 2. Planar Wall Topology, Walking Egress, 3D Swept Clash & CP-SAT Solver v2
+* **Planar Wall-Network Topology (`arch topology`):** Polygonizes wall centerlines (`shapely.ops.polygonize`) into enclosed spatial cells, verifies room-cell containment, maps door portals, and flags duplicate overlapping shared partitions (`CLASH-ARC-03`).
+* **Obstacle-Avoiding Walking Egress (`arch egress`):** Punches clear door openings through solid wall footprints and runs multi-source Dijkstra shortest walking paths to ground exits and stairs—catching trapped doorless rooms (`ENG-FIR-07`), actual travel distances (`ENG-FIR-08`), `> 6 m` dead-end corridors (`ENG-FIR-09`), and `< 1500 mm` wheelchair turning-circle deficits (`ENG-ACC-01`).
+* **2.5D/3D Swept Clash & Feasible `fix_hints` (`arch clash`):** Adds 3D inclined stair-flight vs. upper-level slab headroom (`< 2100 mm`, respecting stairwell `holes`, `CLASH-STR-03`), 3D stair vs. overhead beam (`CLASH-STR-04`), beam soffit vs. opening head (`CLASH-STR-05`), and wall-across-stair (`CLASH-ARC-02`), alongside exact feasible offset intervals (`fix_hints`) on wall openings.
+* **CP-SAT Layout Solver v2 (`arch solve [--pareto] [--corridor] [--structure]`):** Multi-objective Pareto front (`solve_pareto_front`) trading off carpet efficiency, exterior daylight perimeter, and wet-wall plumbing stack compactness, with automatic deduplicated shared interior walls, doors, daylight windows, corridor spines, and structural column grids.
 
-These are **not** implemented yet:
+### 3. Sub-40-Token AI-Native Patch DSL & Closed-Loop Auto-Fix
+* **17-Token Compact Patch (`archpatch/0.2`):** Single-line compare-and-swap mutations (`@r-a1b2c3d4e5f6 set ground.W01.D01.offset = 1400mm;`, `move`, `add`, `delete`, `rename`) preserve user comments and reduce single-property edit cost from `78` tokens to **`17` tokens (`4.59x` reduction, passing the `<= 40`-token gate)**.
+* **Closed-Loop Auto-Fix (`arch patch autofix` / `ArchSession.auto_fix()`):** Iteratively applies deterministic clash `fix_hints` with automatic rollback on any diagnostic error.
 
-* Rust `arch-rs` parity for clash, analytical, engineering v0.3, sheets, and DXF import (Rust currently covers parse/sema/IR/geometry checks).
-* Path-based (walking-route) egress analysis; current egress is straight-line.
-* True 3D clash (swept solids) — current method is 2D + Z ranges; stairs are not checked against walls/slabs/beams.
-* Automatic elevations/sections with datum lines inside `arch sheets`.
-* XLSX BOQ and full CPWD trade breakdown; IFC import; IFC MEP entities (`IFCFLOWSEGMENT`, `IFCDISTRIBUTIONBOARD`, …).
-* Parameterised modules/macros; studio inspector/layers/diff view; packaged VS Code extension.
-* Binary DXF, blocks/`INSERT`, arcs, and layer-to-entity mapping in the DXF importer.
+### 4. Verified OpenBIM (`IFC4` & `IFC4X3_ADD2`), Bidirectional Imports, 3D FEA & Climate
+* **EXPRESS-Validated IFC4 & IFC4.3 (`arch export --format ifc --ifc-schema IFC4X3_ADD2`, `arch validate-ifc`):** Exports slab stairwell/shaft openings via `IFCARBITRARYPROFILEDEFWITHVOIDS` plus `IFCFOOTING`, `IFCPIPESEGMENT`, `IFCFLOWSTORAGEDEVICE`, `IFCELECTRICDISTRIBUTIONBOARD`, and `IFCALARM`. Verified against EXPRESS attribute arities, 128-bit GlobalId bounds, boolean void/fill pairing, and spatial containment (delegating to `ifcopenshell.validate` when installed).
+* **Bidirectional IFC & AIA DXF Importers (`arch import-ifc`, `arch import-dxf`):** Reconstructs `.arch` storeys, slabs with voids, columns, footings, beams, rooms, and walls with hosted doors/windows from IFC STEP files, and expands DXF `BLOCKS`/`INSERT` transforms, `ARC` door swings, `CIRCLE` columns, `TEXT`/`MTEXT` room labels, and AIA layers (`A-WALL`, `A-DOOR`, `A-WIND`, `A-ROOM`, `S-COLS`, `S-BEAM`).
+* **Executable 3D 12-DOF Space-Frame FEA (`arch fea`):** Direct Stiffness Matrix Euler-Bernoulli 3D frame solver verifying global force equilibrium (`||R + F|| < 1e-3 kN`), Rayleigh fundamental period `T1`, inter-storey drift (`<= 0.004`), and bidirectional (`EQ_X` & `EQ_Y`) IS 1893 Cl. 7.10 soft-storey stiffness screening (`Ki / Ki+1 < 0.70`), plus OpenSeesPy (`.py`) and ETABS (`.e2k`) exporters.
+* **Climate & Solar Envelope (`arch climate`):** BEE Eco-Niwas Samhita / ECBC cardinal Window-to-Wall Ratio (WWR), overhang/chajja projection-factor shading credit, and Residential Envelope Transmittance Value (`RETV <= 15.0 W/m2`).
 
-## Highlights in v0.4.0
+### 5. Practice-Grade A4–A1 PDF Drawing Sets, IS-1200 `.xlsx` BOQ & Site Rules
+* **Practice-Grade Drawing Sets (`arch sheets --paper A3 --include-views`):** Supports `A4`, `A3`, `A2`, and `A1` sheets with structural gridlines and circular grid bubbles, chained bay + overall dimensions with 45-degree tick marks, cut walls with 45-degree diagonal hatching, door leaves/swing arcs/tags, double-line windows, stepped stairs with `UP` arrows, bundled `A-ELV` (South & East Elevations) and `A-SEC` (Cross-Section `A-A` with FFL datums), paginated schedules, and `100 mm` physical paper calibration bars.
+* **IS-1200 / CPWD Multi-Tab Excel BOQ (`arch boq-xlsx -o boq.xlsx`):** Zero-dependency OpenXML `.xlsx` workbook with live `=G*H` and `=SUM(...)` Excel formulas across Executive Summary, Detailed IS-1200 Takeoff (earthwork, PCC/RCC, shuttering/formwork, masonry `0.10 m2` threshold, 1-face/2-face/jamb plastering `0.50 m2` / `3.00 m2` rules, lintel deductions, flooring, joinery), Preliminary Rebar Schedule (`kg` & metric tonnes), and CPWD Material Scenarios.
+* **Automated Site & Bylaw Checks (`rules/india_nbc2016_general.archrule`):** Automated `min_room_width`, `max_ground_coverage`, `max_far` (stilt parking exempt), `min_setbacks`, `stair_geometry` (width/riser/tread), and `min_parking_bays` (ECS).
 
-* **Multi-discipline modeling:** `project`, `site`, `level`, `room`, `wall`, `door`, `window`, `slab` (with interior `holes`), `column`, `beam`, `roof` (`flat`/`gable`/`hip`/`shed`, overhangs, parapet), `stair` (NBC comfort warnings), `furniture`, plus conceptual **`footing`**, **`water_tank`** (`sump`/`oht`/`rwh`/`septic`), **`plumbing_run`**, **`elec_panel`**, **`elec_circuit`** (incl. `ev_charger`), and **`fire_device`**.
-* **Engineering pre-checks (`arch engineer`):** Footing-to-column coverage, vertical column load-path alignment across floors, potable water demand (`135 LPCD`) + RWH/septic reporting, drainage slope checks, electrical connected load/diversity/earthing/breaker checks, and per-floor fire/emergency device coverage.
-* **AI-native editing & MCP server (`arch mcp`):** Revisioned, comment-preserving `archpatch/0.1` transactions (`base_revision` compare-and-swap + overlap guard), live local HTTP server (`arch serve`), and stdio JSON-RPC 2.0 MCP tool server (`arch_schema_slice`, `arch_check`, `arch_preview_patch`, `arch_quantities`, `arch_solve_alternatives`; v0.5 adds `arch_clash`, `arch_engineer`, `arch_scenarios`, `arch_analytical`).
-* **Drawings, 3D & BIM exports:**
-  * Floor-plan **SVG** (columns, beams, roofs, stairs, exterior overall dimensions, opening schedule, north arrow, `100 mm` calibration bar), **DXF**, exact-scale vector **PDF** (with `100 mm` bar & Unicode transliteration), **South Elevation**, and cut-plane **Section SVG**.
-  * 3D **glTF 2.0 (`.glb`)** with extruded walls, window/door cutouts, columns, beams, roofs (flat/sloped), and stepped stair flights.
-  * **IFC4 STEP (`.ifc`)** with deterministic GlobalIds, `IFCSPACE`, `IFCSLAB`, `IFCCOLUMN`, `IFCBEAM`, `IFCROOF`, `IFCSTAIR`, `IFCMATERIAL`, and `Qto_WallBaseQuantities`.
-* **India-first costing & rules:** `rules/india_nbc2016_manipur.archrule` conceptual pack with mandatory `MANUAL_REVIEW` gates (Zone V & bylaws) and `libraries/india_cpwd_rates.json` IS-1200/CPWD wall-material BOQ scenarios (`Red Clay Brick` vs. `Fly-Ash Brick` vs. `AAC Lightweight Block`).
-* **Native Rust compiler workspace (`rust/`):** Pure-`std` Cargo workspace (`arch-types`, `arch-syntax`, `arch-geom2`, `arch-sema`, `arch-ir`, `arch-cli` → `arch-rs`) with exact `i128` micrometre units, FIPS 180-4 SHA-256, polygon/opening overlap validation, and differential Python ↔ Rust conformance tests.
+### 6. Unified Rust Kernel (CLI + Python FFI + WebAssembly), Bidirectional ArchStudio & VS Code Extension
+* **Single Rust Kernel Across CLI, Python & Browser (`rust/crates/*`):** Pure-`std` workspace (`arch-types`, `arch-geom2`, `arch-syntax`, `arch-sema`, `arch-ir`, `arch-analysis`, `arch-wasm`, `arch-cli`) compiled to native `arch-rs`, native shared library `libarch_wasm.so`/`.dll` (loaded via Python `ctypes` in `archlang.rust_bridge`), and `286 KB` `wasm32-unknown-unknown` `arch_core.wasm`—achieving 100% check & strict-clash parity across all 7 bundled examples.
+* **Bidirectional ArchStudio (`arch studio`, `arch serve`):** Embeds `arch_core.wasm` for sub-10ms in-browser validation/formatting/patching, pointer-captured **2D SVG Drag-to-Patch** (50 mm snap) for rooms, columns, furniture, stairs, doors, and windows, red/amber clash highlights + **1-Click Auto-Fix Clashes**, architectural layer toggles, and a shaded solid **3D `#iso3d` viewport with interactive X / Y / Z Section-Box sliders**.
+* **Full LSP & Packaged VS Code Extension (`arch lsp`, `editors/vscode-archlang/`):** Live clash squiggles, 1-click Quick Fix code actions, `@grid.B2` coordinate hover, Go-to-Definition, Document Symbols, and zero-dependency `.vsix` packaging (`python3 scripts/package_vsix.py`).
 
 ---
 
@@ -48,51 +47,48 @@ These are **not** implemented yet:
 ```bash
 pip install -e .
 
-# Initialize a new project (safe path sanitization)
-arch init my-home
-arch check my-home/main.arch
+# Compile flagship parametric G+3 residential building (grid + module + repeat + clone)
+arch check examples/g3_parametric_tower.arch
+arch clash examples/g3_parametric_tower.arch --strict
+arch rules examples/g3_parametric_tower.arch --pack rules/india_nbc2016_general.archrule
 
-# Compile the flagship 5-level G+3 residential apartment (259 entities -> 24 artifacts)
-arch compile examples/g3_residential_tower.arch --out build/g3
+# Run walking-path egress, planar wall topology, 3D space-frame FEA & Eco-Niwas RETV climate checks
+arch egress examples/g3_parametric_tower.arch
+arch topology examples/g3_parametric_tower.arch
+arch fea examples/g3_residential_tower.arch --zone V
+arch fea examples/g3_residential_tower.arch --format opensees -o build/g3_opensees.py
+arch fea examples/g3_residential_tower.arch --format e2k -o build/g3.e2k
+arch climate examples/g3_parametric_tower.arch --zone composite
 
-# Run conceptual structure, plumbing, electrical & fire pre-checks
-arch engineer examples/g3_residential_tower.arch
+# Export A3 practice-grade PDF drawing set (with elevations & section) and IS-1200 Excel BOQ
+arch sheets examples/g3_parametric_tower.arch -o build/g3_a3_set.pdf --paper A3 --include-views
+arch boq-xlsx examples/g3_parametric_tower.arch -o build/g3_boq.xlsx
 
-# Evaluate NBC 2016 / Manipur conceptual rule pack (or the general NBC screening pack)
-arch rules examples/g3_residential_tower.arch --pack rules/india_nbc2016_manipur.archrule
-arch rules examples/g3_residential_tower.arch --pack rules/india_nbc2016_general.archrule
+# Export, validate & round-trip import IFC4 / IFC4X3_ADD2 OpenBIM
+arch export examples/g3_residential_tower.arch --format ifc --ifc-schema IFC4X3_ADD2 --out build/g3.ifc
+arch validate-ifc build/g3.ifc
+arch import-ifc build/g3.ifc -o build/g3_roundtrip.arch
 
-# v0.5: clash detection, analytical model, drawing set, BOQ CSV, DXF import, watch mode
-arch clash examples/g3_residential_tower.arch --strict
-arch analytical examples/g3_residential_tower.arch -o build/g3_analytical.json
-arch sheets examples/g3_residential_tower.arch -o build/g3_sheets.pdf
-arch boq-csv examples/g3_residential_tower.arch -o build/g3_boq.csv
-arch import-dxf plan.dxf -o plan.arch
-arch watch examples/g3_residential_tower.arch
+# Solve multi-objective Pareto floor plans with CP-SAT v2
+arch solve examples/compact_home_v02.arch --pareto --structure --out build/solved_pareto.arch
 
-# Compare IS-1200 / CPWD wall-material BOQ scenarios (INR)
-arch scenarios examples/g3_residential_tower.arch
+# Apply <= 40-token Compact Patch or auto-fix clashes
+arch patch preview examples/minimal_wall.arch "@* set ground.W01.thickness = 250mm;"
+arch patch autofix examples/g3_parametric_tower.arch
 
-# Solve v0.2 orthogonal layout constraints with OR-Tools CP-SAT
-arch solve examples/compact_home_v02.arch --seed 42 --out build/solved.arch
-
-# Launch live-editable local ArchStudio server (preview/apply/undo patches)
-arch serve examples/g3_residential_tower.arch --port 8765
-
-# Start MCP-compatible AI tool server over stdio
-arch mcp
-
-# Package & verify portable .archpkg bundle (SHA-256 + traversal/bomb guards)
-arch pack examples/g3_residential_tower.arch --out build/g3.archpkg
-arch unpack build/g3.archpkg --out build/unpacked
+# Launch live bidirectional ArchStudio server or package VS Code extension
+arch serve examples/g3_parametric_tower.arch --port 8765
+python3 scripts/package_vsix.py
 ```
 
-### Native Rust Compiler (`arch-rs`)
+### Native Rust & WebAssembly Kernel (`rust/`)
 
 ```bash
 cargo test --manifest-path rust/Cargo.toml --workspace
-cargo run --manifest-path rust/Cargo.toml --bin arch-rs -- check examples/g3_residential_tower.arch
-cargo run --manifest-path rust/Cargo.toml --bin arch-rs -- ir examples/imphal_residence.arch
+cargo build --manifest-path rust/Cargo.toml --release
+cargo build --manifest-path rust/Cargo.toml --target wasm32-unknown-unknown --release -p arch-wasm
+./rust/target/release/arch-rs check examples/g3_parametric_tower.arch
+./rust/target/release/arch-rs clash examples/g3_parametric_tower.arch --strict
 ```
 
 ---
@@ -104,24 +100,20 @@ cargo run --manifest-path rust/Cargo.toml --bin arch-rs -- ir examples/imphal_re
 | `examples/minimal_wall.arch` | Analytical wall + door verification fixture |
 | `examples/imphal_residence.arch` | Single-storey 2BHK enclosed residence with materials & furniture |
 | `examples/two_storey_villa.arch` | Multi-storey residential villa (elevation/IFC4 fixture) |
-| `examples/compact_home_v02.arch` | Intent-driven v0.2 CP-SAT layout solver fixture |
-| `examples/indian_3bhk_courtyard.arch` | 3BHK courtyard home with slab holes, roof overhang, columns, beams & stair |
-| `examples/g3_residential_tower.arch` | 5-level G+3 apartment (stilt parking, 12 footings sized from tributary loads, 48 continuous cols + connected beam grid (1 analytical component, 0 clashes), 3× 3BHK + balconies, terrace mumty/overrun/solar, sump/OHT/RWH/septic, 3-phase electrical + EV, 16 fire devices) |
+| `examples/compact_home_v02.arch` | Intent-driven CP-SAT layout solver & Pareto front fixture |
+| `examples/indian_3bhk_courtyard.arch` | 3BHK courtyard home with slab holes, roof overhang, columns, beams & 3D stair clearance |
+| `examples/g3_residential_tower.arch` | Explicit 5-level G+3 apartment (259 entities: stilt parking, 12 footings, 48 cols + beams, stairwell slab cutouts, sump/OHT/RWH/septic, 3-phase electrical + EV, 16 fire devices) |
+| `examples/g3_parametric_tower.arch` | **v1.0 Flagship Parametric G+3 Building** (`grid G`, `@G.B2` vector offsets, `module frame_columns_and_beams`, `repeat` parking bays, and zero-boilerplate `clone(first, ...)` typical floors) |
 
 ---
 
-## Tests, Export Validation & Benchmarks
+## Verification, Export Validators & Benchmarks
 
 ```bash
-# Run all 77 Python tests (conformance, regressions, validators, differential Py↔Rs, MEP/safety, v0.5 suite)
 python3 -m unittest discover -s tests -v
-
-# Validate GLB, IFC4, SVG, PDF, DXF & section outputs across bundled examples
 python3 scripts/validate_exports.py
-
-# Performance & AI token-efficiency benchmarks
-python3 benchmarks/run_benchmarks.py
 python3 benchmarks/ai_benchmark.py
+python3 benchmarks/run_benchmarks.py
 ```
 
 See [`docs/PILOT_CHECKLIST.md`](docs/PILOT_CHECKLIST.md) before piloting any project with a licensed architect, structural engineer, or contractor.

@@ -227,12 +227,12 @@ def _cmd_compile(args: argparse.Namespace) -> int:
         outputs.append(str(glb_path))
 
         ifc_path = out_dir / f"{pgeom.project_name}.ifc"
-        ifc_path.write_text(export_project_ifc(pgeom), encoding="utf-8")
+        ifc_path.write_text(export_project_ifc(pgeom, model=model), encoding="utf-8")
         outputs.append(str(ifc_path))
 
         studio_path = out_dir / "studio.html"
         studio_path.write_text(
-            export_studio_html(pgeom, ir, qrep, rrep, diags, src), encoding="utf-8"
+            export_studio_html(pgeom, ir, qrep, rrep, diags, src, model=model), encoding="utf-8"
         )
         outputs.append(str(studio_path))
 
@@ -256,10 +256,35 @@ def _cmd_compile(args: argparse.Namespace) -> int:
 
 
 def _cmd_solve(args: argparse.Namespace) -> int:
+    from .spatial import solve_pareto_front
+
     _, _, model, _, _, diags = _compile_file(Path(args.file))
     if diags.has_errors():
         _print_diags(diags, as_json=args.json)
         return diags.exit_code()
+
+    if getattr(args, "pareto", False):
+        front = solve_pareto_front(
+            model,
+            base_seed=args.seed or 42,
+            timeout_ms=args.timeout_ms or 1200,
+            grid_step_mm=args.grid_mm,
+            synthesize_corridor=getattr(args, "corridor", False),
+            synthesize_structure=getattr(args, "structure", True),
+        )
+        if not front:
+            return ExitCode.INVALID_MODEL
+        if args.out and front[0].materialized_source is not None:
+            out_p = Path(args.out)
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            out_p.write_text(front[0].materialized_source, encoding="utf-8")
+        if args.json:
+            print(json.dumps({"pareto_front": [r.to_dict() for r in front], "diagnostics": diags.to_list()}, indent=2))
+        else:
+            print(f"Pareto front: {len(front)} non-dominated layout candidate(s)")
+            for idx, r in enumerate(front, start=1):
+                print(f"  [{idx}] seed={r.seed} metrics={r.pareto_metrics}")
+        return ExitCode.SUCCESS
 
     res = solve_layout(
         model,
@@ -267,6 +292,9 @@ def _cmd_solve(args: argparse.Namespace) -> int:
         seed_override=args.seed,
         timeout_ms_override=args.timeout_ms,
         grid_step_mm=args.grid_mm,
+        synthesize_corridor=getattr(args, "corridor", False),
+        synthesize_structure=getattr(args, "structure", False),
+        auto_openings=not getattr(args, "no_auto_openings", False),
     )
     if args.out and res.materialized_source is not None:
         out_p = Path(args.out)
@@ -344,7 +372,7 @@ def _cmd_studio(args: argparse.Namespace) -> int:
     pgeom = pgeoms[0]
     qrep = compute_quantities(model, pgeom, diags)
     rrep = evaluate_rule_pack(pgeom)
-    html_out = export_studio_html(pgeom, ir, qrep, rrep, diags, src)
+    html_out = export_studio_html(pgeom, ir, qrep, rrep, diags, src, model=model)
     out_path = Path(args.out or f"{pgeom.project_name}_studio.html")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(html_out, encoding="utf-8")
@@ -409,7 +437,8 @@ def _cmd_export(args: argparse.Namespace) -> int:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_bytes(glb_bytes)
     elif fmt == "ifc":
-        ifc_text = export_project_ifc(pgeom)
+        ifc_schema = getattr(args, "ifc_schema", "IFC4") or "IFC4"
+        ifc_text = export_project_ifc(pgeom, model=model, schema=ifc_schema)
         out_path = Path(args.out or f"{pgeom.project_name}.ifc")
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(ifc_text, encoding="utf-8")
@@ -453,16 +482,42 @@ def _cmd_quantities(args: argparse.Namespace) -> int:
 
 
 def _cmd_patch(args: argparse.Namespace) -> int:
+    from .patch import auto_fix_clashes
+
     src_path = Path(args.file)
-    patch_path = Path(args.patch_file)
     try:
         src = src_path.read_text(encoding="utf-8")
-        patch_obj = json.loads(patch_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        print(f"Error reading patch inputs: {exc}", file=sys.stderr)
+    except OSError as exc:
+        print(f"Error reading {src_path}: {exc}", file=sys.stderr)
         return ExitCode.IO_ERROR
 
-    res = preview_patch(src, str(src_path), patch_obj)
+    if args.patch_cmd == "autofix":
+        rep = auto_fix_clashes(src, str(src_path))
+        if getattr(args, "write", False) and rep.applied_patches and rep.updated_source:
+            src_path.write_text(rep.updated_source, encoding="utf-8")
+        d_out = {k: v for k, v in rep.to_dict().items() if k not in ("updated_source", "patched_source")}
+        print(json.dumps(d_out, indent=2))
+        return ExitCode.SUCCESS
+
+    raw_arg = args.patch_file
+    patch_path = Path(raw_arg)
+    try:
+        raw_patch = patch_path.read_text(encoding="utf-8") if patch_path.is_file() else raw_arg
+    except OSError as exc:
+        print(f"Error reading patch file: {exc}", file=sys.stderr)
+        return ExitCode.IO_ERROR
+
+    stripped = raw_patch.strip()
+    if stripped.startswith("{"):
+        try:
+            patch_in: dict | str = json.loads(stripped)
+        except json.JSONDecodeError as exc:
+            print(f"Invalid JSON patch: {exc}", file=sys.stderr)
+            return ExitCode.IO_ERROR
+    else:
+        patch_in = stripped
+
+    res = preview_patch(src, str(src_path), patch_in)
     if not res.ok:
         _print_diags(res.diagnostics, as_json=False)
         return res.diagnostics.exit_code()
@@ -520,11 +575,15 @@ def main(argv: list[str] | None = None) -> int:
     p_comp.add_argument("--json", action="store_true")
     p_comp.set_defaults(func=_cmd_compile)
 
-    p_solve = sub.add_parser("solve", help="Solve v0.2 orthogonal layout constraints with CP-SAT")
+    p_solve = sub.add_parser("solve", help="Solve orthogonal layout constraints with CP-SAT v2")
     p_solve.add_argument("file")
     p_solve.add_argument("--seed", type=int, default=None)
     p_solve.add_argument("--timeout-ms", type=int, default=None)
     p_solve.add_argument("--grid-mm", type=int, default=200)
+    p_solve.add_argument("--pareto", action="store_true", help="Compute multi-objective Pareto front")
+    p_solve.add_argument("--corridor", action="store_true", help="Synthesize corridor spine")
+    p_solve.add_argument("--structure", action="store_true", help="Synthesize structural column grid")
+    p_solve.add_argument("--no-auto-openings", action="store_true")
     p_solve.add_argument("--out", default=None)
     p_solve.add_argument("--json", action="store_true")
     p_solve.set_defaults(func=_cmd_solve)
@@ -545,7 +604,7 @@ def main(argv: list[str] | None = None) -> int:
     p_unpack.add_argument("--out", required=True)
     p_unpack.set_defaults(func=_cmd_unpack)
 
-    p_studio = sub.add_parser("studio", help="Generate offline ArchStudio v0.3 interactive HTML workspace")
+    p_studio = sub.add_parser("studio", help="Generate offline ArchStudio interactive HTML workspace (WASM + Drag-to-Patch)")
     p_studio.add_argument("file")
     p_studio.add_argument("--out", default=None)
     p_studio.set_defaults(func=_cmd_studio)
@@ -554,6 +613,7 @@ def main(argv: list[str] | None = None) -> int:
     p_exp.add_argument("file")
     p_exp.add_argument("--format", required=True)
     p_exp.add_argument("--view", default=None)
+    p_exp.add_argument("--ifc-schema", default="IFC4", choices=["IFC4", "IFC4X3_ADD2"])
     p_exp.add_argument("--out", default=None)
     p_exp.set_defaults(func=_cmd_export)
 
@@ -563,13 +623,17 @@ def main(argv: list[str] | None = None) -> int:
     p_qty.add_argument("--json", action="store_true")
     p_qty.set_defaults(func=_cmd_quantities)
 
-    p_patch = sub.add_parser("patch", help="Preview or apply a revisioned .archpatch.json")
+    p_patch = sub.add_parser("patch", help="Preview, apply, or autofix via Compact Patch DSL or .archpatch.json")
     psub = p_patch.add_subparsers(dest="patch_cmd", required=True)
     for pc in ("preview", "apply"):
         pp = psub.add_parser(pc)
         pp.add_argument("file")
         pp.add_argument("patch_file")
         pp.set_defaults(func=_cmd_patch)
+    paf = psub.add_parser("autofix")
+    paf.add_argument("file")
+    paf.add_argument("--write", action="store_true")
+    paf.set_defaults(func=_cmd_patch)
 
     p_fmt = sub.add_parser("fmt", help="Format a .arch file canonically while preserving comments")
     p_fmt.add_argument("file")
@@ -598,7 +662,7 @@ def main(argv: list[str] | None = None) -> int:
     p_eng.add_argument("--json", action="store_true")
     p_eng.set_defaults(func=_cmd_engineer)
 
-    p_clash = sub.add_parser("clash", help="Run conceptual clash detection (2D plan overlap + Z-range filtering)")
+    p_clash = sub.add_parser("clash", help="Run 2.5D/3D swept clash detection with actionable fix_hints")
     p_clash.add_argument("file")
     p_clash.add_argument("--json", action="store_true")
     p_clash.add_argument("--strict", action="store_true", help="Exit 3 if any clash ERROR is found (for CI)")
@@ -609,22 +673,65 @@ def main(argv: list[str] | None = None) -> int:
     p_ana.add_argument("-o", "--out")
     p_ana.set_defaults(func=_cmd_analytical)
 
-    p_idxf = sub.add_parser("import-dxf", help="Import ASCII DXF LINE/LWPOLYLINE geometry into starter .arch source")
+    p_idxf = sub.add_parser("import-dxf", help="Import ASCII DXF (BLOCKS/ARC/AIA layers) into structured .arch source")
     p_idxf.add_argument("dxf_file")
     p_idxf.add_argument("-o", "--out")
     p_idxf.add_argument("--name")
     p_idxf.set_defaults(func=_cmd_import_dxf)
 
-    p_sheets = sub.add_parser("sheets", help="Export multi-sheet vector PDF drawing set (cover, plans, schedules)")
+    p_iifc = sub.add_parser("import-ifc", help="Import IFC4 / IFC4X3_ADD2 STEP file into structured .arch source")
+    p_iifc.add_argument("ifc_file")
+    p_iifc.add_argument("-o", "--out")
+    p_iifc.add_argument("--name")
+    p_iifc.set_defaults(func=_cmd_import_ifc)
+
+    p_vifc = sub.add_parser("validate-ifc", help="Validate IFC4 / IFC4X3_ADD2 EXPRESS arity, GlobalIds, voids, and spatial tree")
+    p_vifc.add_argument("ifc_file")
+    p_vifc.add_argument("--json", action="store_true")
+    p_vifc.set_defaults(func=_cmd_validate_ifc)
+
+    p_sheets = sub.add_parser("sheets", help="Export multi-sheet vector PDF drawing set (A4/A3/A2/A1, grid bubbles, views)")
     p_sheets.add_argument("file")
     p_sheets.add_argument("-o", "--out", required=True)
     p_sheets.add_argument("--scale", type=float, default=100.0)
+    p_sheets.add_argument("--paper", default="A4", choices=["A4", "A3", "A2", "A1"])
+    p_sheets.add_argument("--include-views", action="store_true", help="Append A-ELV elevation and A-SEC section sheets")
     p_sheets.set_defaults(func=_cmd_sheets)
 
     p_csv = sub.add_parser("boq-csv", help="Export per-line BOQ takeoff (with category) as CSV")
     p_csv.add_argument("file")
     p_csv.add_argument("-o", "--out")
     p_csv.set_defaults(func=_cmd_boq_csv)
+
+    p_xlsx = sub.add_parser("boq-xlsx", help="Export detailed IS-1200 / CPWD DSR multi-tab Excel (.xlsx) BOQ with live formulas")
+    p_xlsx.add_argument("file")
+    p_xlsx.add_argument("-o", "--out", required=True)
+    p_xlsx.add_argument("--json", action="store_true")
+    p_xlsx.set_defaults(func=_cmd_boq_xlsx)
+
+    p_egr = sub.add_parser("egress", help="Run obstacle-avoiding Dijkstra walking-path egress & accessibility checks")
+    p_egr.add_argument("file")
+    p_egr.add_argument("--json", action="store_true")
+    p_egr.set_defaults(func=_cmd_egress)
+
+    p_topo = sub.add_parser("topology", help="Analyze planar wall-network enclosed cells & shared-wall duplicates")
+    p_topo.add_argument("file")
+    p_topo.add_argument("--json", action="store_true")
+    p_topo.set_defaults(func=_cmd_topology)
+
+    p_fea = sub.add_parser("fea", help="Run 3D 12-DOF space-frame FEA + IS 1893 soft-storey check or export OpenSeesPy/ETABS")
+    p_fea.add_argument("file")
+    p_fea.add_argument("--zone", default="V", choices=["II", "III", "IV", "V"])
+    p_fea.add_argument("--format", default="json", choices=["json", "opensees", "e2k"])
+    p_fea.add_argument("-o", "--out")
+    p_fea.set_defaults(func=_cmd_fea)
+
+    p_clim = sub.add_parser("climate", help="Run Eco-Niwas Samhita / ECBC solar WWR & RETV envelope solver")
+    p_clim.add_argument("file")
+    p_clim.add_argument("--zone", default="composite")
+    p_clim.add_argument("--chajja-mm", type=float, default=600.0)
+    p_clim.add_argument("--json", action="store_true")
+    p_clim.set_defaults(func=_cmd_climate)
 
     p_watch = sub.add_parser("watch", help="Watch an .arch file and re-run check/clash/engineer on save")
     p_watch.add_argument("file")
@@ -772,12 +879,56 @@ def _cmd_sheets(args: argparse.Namespace) -> int:
     if diags.blocks_export() or not pgeoms:
         _print_diags(diags, as_json=False)
         return diags.exit_code()
-    pdf_bytes = export_drawing_set_pdf(pgeoms[0], scale_denom=args.scale)
+    pdf_bytes = export_drawing_set_pdf(
+        pgeoms[0],
+        scale_denom=args.scale,
+        paper=getattr(args, "paper", "A4") or "A4",
+        include_views=bool(getattr(args, "include_views", False)),
+    )
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_bytes(pdf_bytes)
     print(f"Wrote multi-sheet drawing set PDF ({len(pdf_bytes)} bytes) to {out_path}")
     return ExitCode.SUCCESS
+
+
+def _cmd_import_ifc(args: argparse.Namespace) -> int:
+    from .import_ifc import import_ifc_file
+
+    src_path = Path(args.ifc_file)
+    if not src_path.is_file():
+        print(f"File not found: {src_path}", file=sys.stderr)
+        return ExitCode.IO_ERROR
+    arch_src = import_ifc_file(src_path, args.name)
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(arch_src, encoding="utf-8")
+        print(f"Imported IFC -> {out_path}")
+    else:
+        print(arch_src, end="")
+    return ExitCode.SUCCESS
+
+
+def _cmd_validate_ifc(args: argparse.Namespace) -> int:
+    from .validate_ifc import validate_ifc_step
+
+    src_path = Path(args.ifc_file)
+    if not src_path.is_file():
+        print(f"File not found: {src_path}", file=sys.stderr)
+        return ExitCode.IO_ERROR
+    rep = validate_ifc_step(src_path.read_text(encoding="utf-8", errors="replace"))
+    if args.json:
+        print(json.dumps(rep, indent=2))
+    else:
+        status = "VALID" if rep["ok"] else "INVALID"
+        print(
+            f"IFC Validation [{status}]: schema={rep['schema']} entities={rep['entity_count']} "
+            f"unique_guids={rep['unique_guids']} errors={len(rep['errors'])}"
+        )
+        for err in rep["errors"]:
+            print(f"  [ERROR] {err}", file=sys.stderr)
+    return ExitCode.SUCCESS if rep["ok"] else ExitCode.INVALID_MODEL
 
 
 def _cmd_boq_csv(args: argparse.Namespace) -> int:
@@ -796,6 +947,117 @@ def _cmd_boq_csv(args: argparse.Namespace) -> int:
         print(f"Wrote BOQ CSV to {out_path}")
     else:
         print(csv_text, end="")
+    return ExitCode.SUCCESS
+
+
+def _cmd_boq_xlsx(args: argparse.Namespace) -> int:
+    from .cost_is1200 import compute_is1200_boq
+    from .export_xlsx import export_boq_xlsx
+
+    _, _, model, pgeoms, _, diags = _compile_file(Path(args.file))
+    if diags.blocks_export() or not pgeoms:
+        _print_diags(diags, as_json=args.json)
+        return diags.exit_code()
+    boq = compute_is1200_boq(model, pgeoms[0], diags)
+    xlsx_bytes = export_boq_xlsx(boq)
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_bytes(xlsx_bytes)
+    if args.json:
+        print(json.dumps(boq.to_dict(), indent=2))
+    else:
+        print(
+            f"Wrote IS-1200 / CPWD DSR Excel BOQ ({len(boq.lines)} items, "
+            f"Grand Total INR {boq.grand_total_inr:,.2f}) -> {out_path}"
+        )
+    return ExitCode.SUCCESS
+
+
+def _cmd_egress(args: argparse.Namespace) -> int:
+    from .egress import evaluate_project_egress
+
+    _, _, _, pgeoms, _, diags = _compile_file(Path(args.file))
+    if diags.blocks_export() or not pgeoms:
+        _print_diags(diags, as_json=args.json)
+        return diags.exit_code()
+    rep = evaluate_project_egress(pgeoms[0])
+    if args.json:
+        print(json.dumps(rep, indent=2))
+    else:
+        s = rep["summary"]
+        print(
+            f"Walking Egress ({rep['project']}): max_walk={s['max_walking_distance_m']:.2f} m | "
+            f"trapped_rooms={s['trapped_room_count']} | dead_end_corridors={s['dead_end_corridor_count']} | "
+            f"accessibility_warnings={s['accessibility_issue_count']}"
+        )
+    return ExitCode.SUCCESS
+
+
+def _cmd_topology(args: argparse.Namespace) -> int:
+    from .topology import analyze_project_topology
+
+    _, _, _, pgeoms, _, diags = _compile_file(Path(args.file))
+    if diags.blocks_export() or not pgeoms:
+        _print_diags(diags, as_json=args.json)
+        return diags.exit_code()
+    rep = analyze_project_topology(pgeoms[0])
+    if args.json:
+        print(json.dumps(rep, indent=2))
+    else:
+        s = rep["summary"]
+        print(
+            f"Planar Wall Topology ({rep['project']}): enclosed_cells={s['total_enclosed_cells']} | "
+            f"duplicate_partitions={s['duplicate_partitions']} | door_portals={s['door_portals']}"
+        )
+    return ExitCode.SUCCESS
+
+
+def _cmd_fea(args: argparse.Namespace) -> int:
+    from .fea import export_etabs_e2k, export_opensees_script, run_space_frame_fea
+
+    _, _, model, pgeoms, _, diags = _compile_file(Path(args.file))
+    if diags.blocks_export() or not pgeoms:
+        _print_diags(diags, as_json=False)
+        return diags.exit_code()
+    pg = pgeoms[0]
+    fmt = args.format.lower()
+    if fmt == "opensees":
+        text = export_opensees_script(pg, model=model)
+    elif fmt == "e2k":
+        text = export_etabs_e2k(pg, model=model)
+    else:
+        text = json.dumps(run_space_frame_fea(pg, model=model, seismic_zone=args.zone), indent=2) + "\n"
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(text, encoding="utf-8")
+        print(f"Wrote FEA ({fmt}) -> {out_path}")
+    else:
+        print(text, end="")
+    return ExitCode.SUCCESS
+
+
+def _cmd_climate(args: argparse.Namespace) -> int:
+    from .climate import evaluate_climate_envelope
+
+    _, _, _, pgeoms, _, diags = _compile_file(Path(args.file))
+    if diags.blocks_export() or not pgeoms:
+        _print_diags(diags, as_json=args.json)
+        return diags.exit_code()
+    rep = evaluate_climate_envelope(
+        pgeoms[0],
+        climate_zone=args.zone,
+        default_chajja_mm=args.chajja_mm,
+    )
+    if args.json:
+        print(json.dumps(rep, indent=2))
+    else:
+        s = rep["summary"]
+        print(
+            f"Climate & Solar Envelope ({rep['climate_zone_label']}): WWR={s['wwr_pct']:.1f}% | "
+            f"RETV={s['retv_w_m2']:.2f} W/m2 (limit {s['retv_limit_w_m2']:.1f} W/m2, "
+            f"{'PASS' if s['retv_compliant'] else 'EXCEEDS'})"
+        )
     return ExitCode.SUCCESS
 
 

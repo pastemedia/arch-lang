@@ -1,10 +1,10 @@
 {
   "schema": "archrule/0.3",
-  "pack_id": "in-nbc2016-general-residential-screening-0.1",
+  "pack_id": "in-nbc2016-general-residential-screening-0.2",
   "jurisdiction": "India (General Residential Screening — values drawn from NBC 2016 Part 3; not a statutory pack)",
-  "edition": "2027.01-draft",
+  "edition": "2027.01-v2",
   "review_status": "conceptual_screening_requires_architect_review",
-  "disclaimer": "Conceptual screening only. Values are commonly cited NBC 2016 Part 3 minimums, transcribed without legal review; state/municipal bye-laws may differ or override. Verify against the official NBC text and local bye-laws and obtain licensed architect / engineer approval.",
+  "disclaimer": "Conceptual screening only. Values are commonly cited NBC 2016 Part 3 & model bye-law norms; state/municipal bye-laws may differ or override. Verify against official NBC text and local bye-laws and obtain licensed architect / engineer approval.",
   "rules": [
     {
       "id": "NBC-GEN-001",
@@ -55,23 +55,81 @@
     {
       "id": "NBC-GEN-007",
       "title": "Glazing-to-floor ratio heuristic (>= 10%)",
-      "source_clause": "Heuristic daylight/ventilation proxy (NBC lighting & ventilation clauses apply; not a simulation)",
+      "source_clause": "Heuristic daylight/ventilation proxy (NBC lighting & ventilation clauses apply)",
       "check_type": "glazing_ratio_heuristic",
       "min_ratio": 0.10
     },
     {
-      "id": "NBC-GEN-008",
-      "title": "Minimum room widths (habitable 2.4 m, kitchen 1.8 m, bathroom 1.2 m)",
-      "source_clause": "NBC 2016 Part 3 — not automated by this pack version",
-      "check_type": "manual_review",
-      "message": "Room minimum clear widths are not yet checked automatically; verify on plan."
+      "id": "NBC-GEN-008A",
+      "title": "Habitable room minimum clear width (>= 2400 mm)",
+      "source_clause": "NBC 2016 Part 3 (habitable room clear width)",
+      "check_type": "min_room_width",
+      "applies_to_uses": ["living", "bedroom"],
+      "min_mm": 2400
+    },
+    {
+      "id": "NBC-GEN-008B",
+      "title": "Kitchen minimum clear width (>= 1800 mm)",
+      "source_clause": "NBC 2016 Part 3 (kitchen clear width)",
+      "check_type": "min_room_width",
+      "applies_to_uses": ["kitchen"],
+      "min_mm": 1800
+    },
+    {
+      "id": "NBC-GEN-008C",
+      "title": "Bathroom minimum clear width (>= 1200 mm)",
+      "source_clause": "NBC 2016 Part 3 (bathroom clear width)",
+      "check_type": "min_room_width",
+      "applies_to_uses": ["bathroom"],
+      "min_mm": 1200
+    },
+    {
+      "id": "NBC-GEN-011",
+      "title": "Maximum ground coverage (<= 65% of site plot)",
+      "source_clause": "Illustrative model residential bye-law ground coverage cap",
+      "check_type": "max_ground_coverage",
+      "max_ratio": 0.65
+    },
+    {
+      "id": "NBC-GEN-012",
+      "title": "Maximum Floor Area Ratio / FSI (<= 2.25, stilt parking exempt)",
+      "source_clause": "Illustrative residential FAR/FSI screening norm",
+      "check_type": "max_far",
+      "max_far": 2.25,
+      "exempt_uses": ["garage", "balcony"]
+    },
+    {
+      "id": "NBC-GEN-013",
+      "title": "Minimum plot boundary setbacks (front >= 3.0 m, rear >= 2.0 m, sides >= 1.5 m)",
+      "source_clause": "NBC 2016 Part 3 open-space / setback screening norm (<= 15 m building height)",
+      "check_type": "min_setbacks",
+      "front_mm": 3000,
+      "rear_mm": 2000,
+      "side_mm": 1500
+    },
+    {
+      "id": "NBC-GEN-014",
+      "title": "Residential staircase geometry (width >= 1000 mm, riser <= 190 mm, tread >= 250 mm)",
+      "source_clause": "NBC 2016 Part 3 / Part 4 residential staircase norm",
+      "check_type": "stair_geometry",
+      "min_width_mm": 1000,
+      "max_riser_mm": 190,
+      "min_tread_mm": 250
+    },
+    {
+      "id": "NBC-GEN-015",
+      "title": "On-site car parking ECS provision (1 ECS @ 12.5 m2 per 100 m2 habitable floor area)",
+      "source_clause": "Model residential parking ECS guideline",
+      "check_type": "min_parking_bays",
+      "bay_area_m2": 12.5,
+      "bays_per_100m2_far": 1.0
     },
     {
       "id": "NBC-GEN-009",
-      "title": "Fire & life safety (NBC Part 4)",
+      "title": "Fire & life safety NOC review (NBC Part 4)",
       "source_clause": "NBC 2016 Part 4 — specialist review",
       "check_type": "manual_review",
-      "message": "Travel distance, exits, staircase widths, and fire NOC require fire-safety specialist review."
+      "message": "Travel distance, exits, staircase pressurization/enclosure, and fire NOC require fire-safety specialist review."
     },
     {
       "id": "NBC-GEN-010",

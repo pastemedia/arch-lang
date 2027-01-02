@@ -3,9 +3,21 @@
 version = 4
 
 [[package]]
-name = "arch-cli"
-version = "0.1.0"
+name = "arch-analysis"
+version = "1.0.0"
 dependencies = [
+ "arch-geom2",
+ "arch-ir",
+ "arch-sema",
+ "arch-syntax",
+ "arch-types",
+]
+
+[[package]]
+name = "arch-cli"
+version = "1.0.0"
+dependencies = [
+ "arch-analysis",
  "arch-ir",
  "arch-sema",
  "arch-syntax",
@@ -14,18 +26,18 @@ dependencies = [
 
 [[package]]
 name = "arch-geom2"
-version = "0.1.0"
+version = "1.0.0"
 
 [[package]]
 name = "arch-ir"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "arch-sema",
 ]
 
 [[package]]
 name = "arch-sema"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "arch-geom2",
  "arch-syntax",
@@ -34,11 +46,22 @@ dependencies = [
 
 [[package]]
 name = "arch-syntax"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "arch-types",
 ]
 
 [[package]]
 name = "arch-types"
-version = "0.1.0"
+version = "1.0.0"
+
+[[package]]
+name = "arch-wasm"
+version = "1.0.0"
+dependencies = [
+ "arch-analysis",
+ "arch-ir",
+ "arch-sema",
+ "arch-syntax",
+ "arch-types",
+]

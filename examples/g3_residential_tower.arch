@@ -55,7 +55,7 @@ project g3_residential_apartment {
   }
 
   site plot_15x18 {
-    boundary: [(0m, 0m), (15m, 0m), (15m, 18m), (0m, 18m)];
+    boundary: [(-2.5m, -3.5m), (12.5m, -3.5m), (12.5m, 14.5m), (-2.5m, 14.5m)];
     north_angle: 0deg;
   }
 
@@ -116,10 +116,10 @@ project g3_residential_apartment {
     room entry_lobby { label: "Entrance & Lift Lobby"; origin: (0mm, 6200mm); size: (5200mm, 3400mm); use: corridor; finish: "vitrified_tile"; }
     room lift_shaft { label: "Lift Shaft (6-Pax)"; origin: (5200mm, 6200mm); size: (1800mm, 2000mm); use: storage; finish: "vdf_parking"; }
     room elec_room { label: "Electrical LT Panel & Meter Room"; origin: (7000mm, 6200mm); size: (3000mm, 2600mm); use: utility; finish: "vdf_parking"; }
-    room plumbing_room { label: "Plumbing Pump & Wet Riser Room"; origin: (0mm, 9600mm); size: (3000mm, 2400mm); use: utility; finish: "anti_skid_tile"; }
+    room plumbing_room { label: "Plumbing Pump & Wet Riser Room"; origin: (0mm, 9600mm); size: (2880mm, 2400mm); use: utility; finish: "anti_skid_tile"; }
     room security_room { label: "Security & Intercom Room"; origin: (7000mm, 8800mm); size: (3000mm, 3200mm); use: office; finish: "vitrified_tile"; }
 
-    stair ST_stilt { origin: (3000mm, 10100mm); width: 1200mm; rise: 3000mm; run: 4200mm; steps: 17; material: "rcc_m25"; }
+    stair ST_stilt { origin: (2940mm, 10100mm); width: 1200mm; rise: 3000mm; run: 4000mm; steps: 17; material: "rcc_m25"; }
 
     wall W_core_n {
       start: (0mm, 12000mm); end: (10000mm, 12000mm); thickness: ext_t; height: flr_h; material: "aac_block";
@@ -131,7 +131,7 @@ project g3_residential_apartment {
       door D_lobby_main { offset: 1800mm; width: 1200mm; height: 2100mm; swing: in_left; }
       door D_elec_main { offset: 7600mm; width: 1000mm; height: 2100mm; swing: out_right; }
     }
-    wall W_plumb_e { start: (3000mm, 9600mm); end: (3000mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block"; }
+    wall W_plumb_e { start: (2880mm, 9600mm); end: (2880mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block"; }
     wall W_elec_w  { start: (7000mm, 6200mm); end: (7000mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block"; }
 
     // Plumbing: Sump + Rainwater Harvesting + Septic + Sloped Drainage
@@ -171,7 +171,7 @@ project g3_residential_apartment {
 
     slab f1_slab {
       boundary: [(0m, 0m), (10m, 0m), (10m, 12m), (0m, 12m)];
-      holes: [[(5.2m, 6.2m), (7.0m, 6.2m), (7.0m, 8.2m), (5.2m, 8.2m)]];
+      holes: [[(5.2m, 6.2m), (7.0m, 6.2m), (7.0m, 8.2m), (5.2m, 8.2m)], [(2.94m, 10.1m), (6.94m, 10.1m), (6.94m, 11.3m), (2.94m, 11.3m)]];
       thickness: 150mm;
       material: "rcc_m25";
     }
@@ -202,9 +202,9 @@ project g3_residential_apartment {
     room master_f1 { label: "Master Bedroom"; origin: (5200mm, 0mm); size: (4800mm, 4200mm); use: bedroom; finish: "vitrified_tile"; }
     room kitchen_f1 { label: "Kitchen"; origin: (0mm, 4800mm); size: (3500mm, 3400mm); use: kitchen; finish: "vitrified_tile"; }
     room bath_m_f1 { label: "Master Bath"; origin: (7600mm, 4200mm); size: (2400mm, 2000mm); use: bathroom; finish: "anti_skid_tile"; }
-    room bed2_f1 { label: "Bedroom 2"; origin: (0mm, 8200mm); size: (4000mm, 3800mm); use: bedroom; finish: "vitrified_tile"; }
-    room bed3_f1 { label: "Bedroom 3 / Study"; origin: (6000mm, 8200mm); size: (4000mm, 3800mm); use: bedroom; finish: "vitrified_tile"; }
-    room bath_c_f1 { label: "Common Bath & Wet Shaft"; origin: (4000mm, 8200mm); size: (2000mm, 2400mm); use: bathroom; finish: "anti_skid_tile"; }
+    room bed2_f1 { label: "Bedroom 2"; origin: (0mm, 8200mm); size: (2880mm, 3800mm); use: bedroom; finish: "vitrified_tile"; }
+    room bed3_f1 { label: "Bedroom 3 / Study"; origin: (7000mm, 8200mm); size: (3000mm, 3800mm); use: bedroom; finish: "vitrified_tile"; }
+    room bath_c_f1 { label: "Common Bath & Wet Shaft"; origin: (3800mm, 8200mm); size: (2200mm, 1800mm); use: bathroom; finish: "anti_skid_tile"; }
 
     wall F1_south {
       start: (0mm, 0mm); end: (10000mm, 0mm); thickness: ext_t; height: flr_h; material: "aac_block";
@@ -220,8 +220,8 @@ project g3_residential_apartment {
     }
     wall F1_north {
       start: (10000mm, 12000mm); end: (0mm, 12000mm); thickness: ext_t; height: flr_h; material: "aac_block";
-      window X1_b3_n { offset: 1200mm; width: 1800mm; height: 1200mm; sill: 900mm; }
-      window X1_b2_n { offset: 7200mm; width: 1800mm; height: 1200mm; sill: 900mm; }
+      window X1_b3_n { offset: 700mm; width: 1600mm; height: 1200mm; sill: 900mm; }
+      window X1_b2_n { offset: 7600mm; width: 1600mm; height: 1200mm; sill: 900mm; }
     }
     wall F1_west {
       start: (0mm, 12000mm); end: (0mm, 0mm); thickness: ext_t; height: flr_h; material: "aac_block";
@@ -238,21 +238,21 @@ project g3_residential_apartment {
       door D1_kit { offset: 1500mm; width: 900mm; height: 2100mm; swing: in_left; }
     }
     wall F1_b2_e {
-      start: (4000mm, 8200mm); end: (4000mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block";
+      start: (2880mm, 8200mm); end: (2880mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block";
       door D1_b2 { offset: 600mm; width: 900mm; height: 2100mm; swing: in_left; }
     }
     wall F1_b3_w {
-      start: (6000mm, 8200mm); end: (6000mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block";
+      start: (7000mm, 8200mm); end: (7000mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block";
       door D1_b3 { offset: 600mm; width: 900mm; height: 2100mm; swing: in_right; }
     }
 
-    stair ST_f1 { origin: (3000mm, 10100mm); width: 1200mm; rise: 3000mm; run: 4200mm; steps: 17; material: "rcc_m25"; }
+    stair ST_f1 { origin: (2940mm, 10100mm); width: 1200mm; rise: 3000mm; run: 4000mm; steps: 17; material: "rcc_m25"; }
 
     furniture f1_sofa { asset: "sofa_3seat"; origin: (300mm, 600mm); size: (2200mm, 900mm); height: 850mm; }
     furniture f1_dining { asset: "dining_6seat"; origin: (2000mm, 2800mm); size: (1800mm, 950mm); height: 750mm; }
     furniture f1_bed_m { asset: "queen_bed"; origin: (7400mm, 900mm); size: (1800mm, 2100mm); height: 550mm; }
-    furniture f1_bed_2 { asset: "queen_bed"; origin: (500mm, 9400mm); size: (1800mm, 2100mm); height: 550mm; }
-    furniture f1_bed_3 { asset: "queen_bed"; origin: (7600mm, 9400mm); size: (1800mm, 2100mm); height: 550mm; }
+    furniture f1_bed_2 { asset: "queen_bed"; origin: (350mm, 9800mm); size: (1500mm, 2000mm); height: 550mm; }
+    furniture f1_bed_3 { asset: "queen_bed"; origin: (8000mm, 9800mm); size: (1500mm, 2000mm); height: 550mm; }
 
     elec_panel DB_F1 { origin: (5100mm, 5400mm); panel_type: sub_db; earthing: true; rated_current: 63A; }
     fire_device FD_f1_ext { origin: (4400mm, 8400mm); device_type: extinguisher; }
@@ -270,7 +270,7 @@ project g3_residential_apartment {
 
     slab f2_slab {
       boundary: [(0m, 0m), (10m, 0m), (10m, 12m), (0m, 12m)];
-      holes: [[(5.2m, 6.2m), (7.0m, 6.2m), (7.0m, 8.2m), (5.2m, 8.2m)]];
+      holes: [[(5.2m, 6.2m), (7.0m, 6.2m), (7.0m, 8.2m), (5.2m, 8.2m)], [(2.94m, 10.1m), (6.94m, 10.1m), (6.94m, 11.3m), (2.94m, 11.3m)]];
       thickness: 150mm;
       material: "rcc_m25";
     }
@@ -301,9 +301,9 @@ project g3_residential_apartment {
     room master_f2 { label: "Master Bedroom"; origin: (5200mm, 0mm); size: (4800mm, 4200mm); use: bedroom; finish: "vitrified_tile"; }
     room kitchen_f2 { label: "Kitchen"; origin: (0mm, 4800mm); size: (3500mm, 3400mm); use: kitchen; finish: "vitrified_tile"; }
     room bath_m_f2 { label: "Master Bath"; origin: (7600mm, 4200mm); size: (2400mm, 2000mm); use: bathroom; finish: "anti_skid_tile"; }
-    room bed2_f2 { label: "Bedroom 2"; origin: (0mm, 8200mm); size: (4000mm, 3800mm); use: bedroom; finish: "vitrified_tile"; }
-    room bed3_f2 { label: "Bedroom 3 / Study"; origin: (6000mm, 8200mm); size: (4000mm, 3800mm); use: bedroom; finish: "vitrified_tile"; }
-    room bath_c_f2 { label: "Common Bath & Wet Shaft"; origin: (4000mm, 8200mm); size: (2000mm, 2400mm); use: bathroom; finish: "anti_skid_tile"; }
+    room bed2_f2 { label: "Bedroom 2"; origin: (0mm, 8200mm); size: (2880mm, 3800mm); use: bedroom; finish: "vitrified_tile"; }
+    room bed3_f2 { label: "Bedroom 3 / Study"; origin: (7000mm, 8200mm); size: (3000mm, 3800mm); use: bedroom; finish: "vitrified_tile"; }
+    room bath_c_f2 { label: "Common Bath & Wet Shaft"; origin: (3800mm, 8200mm); size: (2200mm, 1800mm); use: bathroom; finish: "anti_skid_tile"; }
 
     wall F2_south {
       start: (0mm, 0mm); end: (10000mm, 0mm); thickness: ext_t; height: flr_h; material: "aac_block";
@@ -319,8 +319,8 @@ project g3_residential_apartment {
     }
     wall F2_north {
       start: (10000mm, 12000mm); end: (0mm, 12000mm); thickness: ext_t; height: flr_h; material: "aac_block";
-      window X2_b3_n { offset: 1200mm; width: 1800mm; height: 1200mm; sill: 900mm; }
-      window X2_b2_n { offset: 7200mm; width: 1800mm; height: 1200mm; sill: 900mm; }
+      window X2_b3_n { offset: 700mm; width: 1600mm; height: 1200mm; sill: 900mm; }
+      window X2_b2_n { offset: 7600mm; width: 1600mm; height: 1200mm; sill: 900mm; }
     }
     wall F2_west {
       start: (0mm, 12000mm); end: (0mm, 0mm); thickness: ext_t; height: flr_h; material: "aac_block";
@@ -337,15 +337,15 @@ project g3_residential_apartment {
       door D2_kit { offset: 1500mm; width: 900mm; height: 2100mm; swing: in_left; }
     }
     wall F2_b2_e {
-      start: (4000mm, 8200mm); end: (4000mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block";
+      start: (2880mm, 8200mm); end: (2880mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block";
       door D2_b2 { offset: 600mm; width: 900mm; height: 2100mm; swing: in_left; }
     }
     wall F2_b3_w {
-      start: (6000mm, 8200mm); end: (6000mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block";
+      start: (7000mm, 8200mm); end: (7000mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block";
       door D2_b3 { offset: 600mm; width: 900mm; height: 2100mm; swing: in_right; }
     }
 
-    stair ST_f2 { origin: (3000mm, 10100mm); width: 1200mm; rise: 3000mm; run: 4200mm; steps: 17; material: "rcc_m25"; }
+    stair ST_f2 { origin: (2940mm, 10100mm); width: 1200mm; rise: 3000mm; run: 4000mm; steps: 17; material: "rcc_m25"; }
 
     elec_panel DB_F2 { origin: (5100mm, 5400mm); panel_type: sub_db; earthing: true; rated_current: 63A; }
     fire_device FD_f2_ext { origin: (4400mm, 8400mm); device_type: extinguisher; }
@@ -363,7 +363,7 @@ project g3_residential_apartment {
 
     slab f3_slab {
       boundary: [(0m, 0m), (10m, 0m), (10m, 12m), (0m, 12m)];
-      holes: [[(5.2m, 6.2m), (7.0m, 6.2m), (7.0m, 8.2m), (5.2m, 8.2m)]];
+      holes: [[(5.2m, 6.2m), (7.0m, 6.2m), (7.0m, 8.2m), (5.2m, 8.2m)], [(2.94m, 10.1m), (6.94m, 10.1m), (6.94m, 11.3m), (2.94m, 11.3m)]];
       thickness: 150mm;
       material: "rcc_m25";
     }
@@ -394,9 +394,9 @@ project g3_residential_apartment {
     room master_f3 { label: "Master Bedroom"; origin: (5200mm, 0mm); size: (4800mm, 4200mm); use: bedroom; finish: "vitrified_tile"; }
     room kitchen_f3 { label: "Kitchen"; origin: (0mm, 4800mm); size: (3500mm, 3400mm); use: kitchen; finish: "vitrified_tile"; }
     room bath_m_f3 { label: "Master Bath"; origin: (7600mm, 4200mm); size: (2400mm, 2000mm); use: bathroom; finish: "anti_skid_tile"; }
-    room bed2_f3 { label: "Bedroom 2"; origin: (0mm, 8200mm); size: (4000mm, 3800mm); use: bedroom; finish: "vitrified_tile"; }
-    room bed3_f3 { label: "Bedroom 3 / Study"; origin: (6000mm, 8200mm); size: (4000mm, 3800mm); use: bedroom; finish: "vitrified_tile"; }
-    room bath_c_f3 { label: "Common Bath & Wet Shaft"; origin: (4000mm, 8200mm); size: (2000mm, 2400mm); use: bathroom; finish: "anti_skid_tile"; }
+    room bed2_f3 { label: "Bedroom 2"; origin: (0mm, 8200mm); size: (2880mm, 3800mm); use: bedroom; finish: "vitrified_tile"; }
+    room bed3_f3 { label: "Bedroom 3 / Study"; origin: (7000mm, 8200mm); size: (3000mm, 3800mm); use: bedroom; finish: "vitrified_tile"; }
+    room bath_c_f3 { label: "Common Bath & Wet Shaft"; origin: (3800mm, 8200mm); size: (2200mm, 1800mm); use: bathroom; finish: "anti_skid_tile"; }
 
     wall F3_south {
       start: (0mm, 0mm); end: (10000mm, 0mm); thickness: ext_t; height: flr_h; material: "aac_block";
@@ -412,8 +412,8 @@ project g3_residential_apartment {
     }
     wall F3_north {
       start: (10000mm, 12000mm); end: (0mm, 12000mm); thickness: ext_t; height: flr_h; material: "aac_block";
-      window X3_b3_n { offset: 1200mm; width: 1800mm; height: 1200mm; sill: 900mm; }
-      window X3_b2_n { offset: 7200mm; width: 1800mm; height: 1200mm; sill: 900mm; }
+      window X3_b3_n { offset: 700mm; width: 1600mm; height: 1200mm; sill: 900mm; }
+      window X3_b2_n { offset: 7600mm; width: 1600mm; height: 1200mm; sill: 900mm; }
     }
     wall F3_west {
       start: (0mm, 12000mm); end: (0mm, 0mm); thickness: ext_t; height: flr_h; material: "aac_block";
@@ -430,15 +430,15 @@ project g3_residential_apartment {
       door D3_kit { offset: 1500mm; width: 900mm; height: 2100mm; swing: in_left; }
     }
     wall F3_b2_e {
-      start: (4000mm, 8200mm); end: (4000mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block";
+      start: (2880mm, 8200mm); end: (2880mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block";
       door D3_b2 { offset: 600mm; width: 900mm; height: 2100mm; swing: in_left; }
     }
     wall F3_b3_w {
-      start: (6000mm, 8200mm); end: (6000mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block";
+      start: (7000mm, 8200mm); end: (7000mm, 12000mm); thickness: int_t; height: flr_h; material: "aac_block";
       door D3_b3 { offset: 600mm; width: 900mm; height: 2100mm; swing: in_right; }
     }
 
-    stair ST_f3 { origin: (3000mm, 10100mm); width: 1200mm; rise: 3000mm; run: 4200mm; steps: 17; material: "rcc_m25"; }
+    stair ST_f3 { origin: (2940mm, 10100mm); width: 1200mm; rise: 3000mm; run: 4000mm; steps: 17; material: "rcc_m25"; }
 
     elec_panel DB_F3 { origin: (5100mm, 5400mm); panel_type: sub_db; earthing: true; rated_current: 63A; }
     fire_device FD_f3_ext { origin: (4400mm, 8400mm); device_type: extinguisher; }
@@ -466,7 +466,7 @@ project g3_residential_apartment {
 
     room solar_pv_zone { label: "Open Terrace / Solar PV Array"; origin: (1200mm, 1400mm); size: (7600mm, 3400mm); use: other; finish: "anti_skid_tile"; }
     room lift_overrun { label: "Lift Overrun / Machine Room"; origin: (5200mm, 6200mm); size: (1800mm, 2000mm); use: storage; finish: "vdf_parking"; }
-    room stair_mumty { label: "Stair Headroom (Mumty)"; origin: (3000mm, 10100mm); size: (4200mm, 1200mm); use: corridor; finish: "vdf_parking"; }
+    room stair_mumty { label: "Stair Headroom (Mumty)"; origin: (2940mm, 10100mm); size: (4000mm, 1200mm); use: corridor; finish: "vdf_parking"; }
 
     // 4000 L OHT placed directly over rear column/plumbing riser zone
     water_tank oht_terrace { origin: (800mm, 9800mm); capacity: 4000L; tank_type: oht; elevation: 0mm; material: "rcc_m25"; }

@@ -46,6 +46,7 @@ class SolveResult:
     conflicts: list[str] = field(default_factory=list)
     is_connected: bool = True
     materialized_source: Optional[str] = None
+    pareto_metrics: dict[str, float] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -55,6 +56,7 @@ class SolveResult:
             "max_time_ms": self.max_time_ms,
             "objective_score": self.objective_score,
             "is_connected": self.is_connected,
+            "pareto_metrics": self.pareto_metrics,
             "rooms": [
                 {
                     "name": r.name,
@@ -89,11 +91,6 @@ def _add_adjacency_constraint(
     prefix: str,
 ) -> None:
     """Enforce that rectangles A and B share an edge segment of length >= min_contact_cells."""
-    # Four mutually compatible ways A and B can touch along an edge:
-    # 0: A right touches B left  (ax + aw == bx) and y-overlap >= min_contact
-    # 1: B right touches A left  (bx + bw == ax) and y-overlap >= min_contact
-    # 2: A top touches B bottom  (ay + ah == by) and x-overlap >= min_contact
-    # 3: B top touches A bottom  (by + bh == ay) and x-overlap >= min_contact
     sides = [model.NewBoolVar(f"{prefix}_side_{i}") for i in range(4)]
     model.AddBoolOr(sides)
 
@@ -125,6 +122,12 @@ def solve_layout(
     seed_override: Optional[int] = None,
     timeout_ms_override: Optional[int] = None,
     grid_step_mm: int = 200,
+    synthesize_corridor: bool = False,
+    synthesize_structure: bool = False,
+    auto_openings: bool = True,
+    wet_stack_weight: int = 10,
+    daylight_mult: int = 1,
+    compactness_mult: int = 1,
 ) -> SolveResult:
     """Solve the first `layout` block found in the semantic model using OR-Tools CP-SAT."""
     layout_ent: Optional[ResolvedEntity] = None
@@ -153,7 +156,7 @@ def solve_layout(
             conflicts=["No layout entity defined"],
         )
 
-    spaces = [c for c in level_ent.children if c.kind == "space"]
+    spaces = list(c for c in level_ent.children if c.kind == "space")
     if not spaces:
         diags.error("E4201", f"Level '{level_ent.name}' defines no 'space' entities for layout '{layout_ent.name}'")
         return SolveResult(
@@ -164,6 +167,28 @@ def solve_layout(
             objective_score=None,
             conflicts=["No spaces defined in level"],
         )
+
+    if synthesize_corridor and not any(sp.properties.get("usage") == "corridor" for sp in spaces):
+        total_ta = sum(
+            sp.properties["target_area"].to_m2()
+            for sp in spaces
+            if isinstance(sp.properties.get("target_area"), Quantity)
+        )
+        corr_area = max(3.6, round(total_ta * 0.10, 2))
+        synth_corr = ResolvedEntity(
+            uid=f"{level_ent.uid}::synth_corridor",
+            kind="space",
+            name="corridor_spine",
+            qualified_path=f"{level_ent.qualified_path}.corridor_spine",
+            parent_uid=level_ent.uid,
+            span=layout_ent.span,
+            properties={
+                "usage": "corridor",
+                "min_width": Quantity.from_literal("1200", "mm"),
+                "target_area": Quantity.from_literal(f"{corr_area:.2f}", "m2"),
+            },
+        )
+        spaces.append(synth_corr)
 
     seed = seed_override if seed_override is not None else int(layout_ent.properties.get("seed", 42))
     max_time_ms = (
@@ -354,8 +379,8 @@ def solve_layout(
                 cp.Add(x_end == W_cells).OnlyEnforceIf(on_east)
                 cp.Add(x_end < W_cells).OnlyEnforceIf(on_east.Not())
                 # Minimize negative reward
-                obj_terms.append((1 - on_south) * (weight * 50))
-                obj_terms.append((1 - on_east) * (weight * 25))
+                obj_terms.append((1 - on_south) * (int(weight * 50) * daylight_mult))
+                obj_terms.append((1 - on_east) * (int(weight * 25) * daylight_mult))
 
         elif pred == "compactness" and kind == "prefer":
             bb_x = cp.NewIntVar(0, W_cells, "bb_maxx")
@@ -363,7 +388,22 @@ def solve_layout(
             for _, (_, _, _, _, x_end, y_end, _, _) in vars_by_uid.items():
                 cp.Add(bb_x >= x_end)
                 cp.Add(bb_y >= y_end)
-            obj_terms.append((bb_x + bb_y) * (weight * 5))
+            obj_terms.append((bb_x + bb_y) * (int(weight * 5) * compactness_mult))
+
+    # Wet-room plumbing stack compactness (cluster bathroom/toilet/kitchen/utility spaces)
+    wet_usages = {"bathroom", "toilet", "kitchen", "utility"}
+    wet_vars = [v for v in vars_by_uid.values() if str(v[6].properties.get("usage", "")).lower() in wet_usages]
+    if len(wet_vars) >= 2 and wet_stack_weight > 0:
+        wet_min_x = cp.NewIntVar(0, W_cells, "wet_minx")
+        wet_max_x = cp.NewIntVar(0, W_cells, "wet_maxx")
+        wet_min_y = cp.NewIntVar(0, H_cells, "wet_miny")
+        wet_max_y = cp.NewIntVar(0, H_cells, "wet_maxy")
+        for wx, wy, _, _, wx_end, wy_end, _, _ in wet_vars:
+            cp.Add(wet_min_x <= wx)
+            cp.Add(wet_max_x >= wx_end)
+            cp.Add(wet_min_y <= wy)
+            cp.Add(wet_max_y >= wy_end)
+        obj_terms.append(((wet_max_x - wet_min_x) + (wet_max_y - wet_min_y)) * wet_stack_weight)
 
     if not nonoverlap_added:
         cp.AddNoOverlap2D(x_intervals, y_intervals)
@@ -454,8 +494,16 @@ def solve_layout(
         )
 
     is_conn = _rooms_connected(solved_rooms, min_contact_mm=750)
+    metrics = _compute_pareto_metrics(solved_rooms, bx0, by0, bx1, by1)
     materialized = _materialize_solved_arch(
-        project_ent, level_ent, solved_rooms, adjacencies_req, seed, status_str
+        project_ent,
+        level_ent,
+        solved_rooms,
+        adjacencies_req,
+        seed,
+        status_str,
+        auto_openings=auto_openings,
+        synthesize_structure=synthesize_structure,
     )
     return SolveResult(
         status=status_str,
@@ -468,7 +516,49 @@ def solve_layout(
         assumptions=assumptions,
         is_connected=is_conn,
         materialized_source=materialized,
+        pareto_metrics=metrics,
     )
+
+
+def _compute_pareto_metrics(
+    rooms: list[SolvedRoom],
+    bx0: int,
+    by0: int,
+    bx1: int,
+    by1: int,
+) -> dict[str, float]:
+    if not rooms:
+        return {"carpet_efficiency": 0.0, "daylight_ratio": 0.0, "wet_stack_spread_m": 0.0}
+    min_rx = min(r.x_mm for r in rooms)
+    max_rx = max(r.x_mm + r.w_mm for r in rooms)
+    min_ry = min(r.y_mm for r in rooms)
+    max_ry = max(r.y_mm + r.h_mm for r in rooms)
+    bbox_area = max(1.0, (max_rx - min_rx) * (max_ry - min_ry) / 1_000_000.0)
+    hab_area = sum(r.actual_area_m2 for r in rooms if r.usage != "corridor")
+    total_area = sum(r.actual_area_m2 for r in rooms)
+    carpet_eff = round(hab_area / max(1e-6, bbox_area), 4)
+
+    hab_uses = {"living", "bedroom", "study", "dining", "kitchen"}
+    hab_rooms = [r for r in rooms if r.usage in hab_uses]
+    lit_count = 0
+    for r in hab_rooms:
+        if r.x_mm <= min_rx + 50 or (r.x_mm + r.w_mm) >= max_rx - 50 or r.y_mm <= min_ry + 50 or (r.y_mm + r.h_mm) >= max_ry - 50:
+            lit_count += 1
+    daylight_ratio = round(lit_count / max(1, len(hab_rooms)), 4) if hab_rooms else 1.0
+
+    wet_rooms = [r for r in rooms if r.usage in ("bathroom", "toilet", "kitchen", "utility")]
+    if len(wet_rooms) >= 2:
+        cx_list = [r.x_mm + r.w_mm * 0.5 for r in wet_rooms]
+        cy_list = [r.y_mm + r.h_mm * 0.5 for r in wet_rooms]
+        spread_m = round(math.hypot(max(cx_list) - min(cx_list), max(cy_list) - min(cy_list)) / 1000.0, 3)
+    else:
+        spread_m = 0.0
+    return {
+        "carpet_efficiency": carpet_eff,
+        "footprint_fill_ratio": round(total_area / max(1e-6, (bx1 - bx0) * (by1 - by0) / 1_000_000.0), 4),
+        "daylight_ratio": daylight_ratio,
+        "wet_stack_spread_m": spread_m,
+    }
 
 
 def _rooms_connected(rooms: list[SolvedRoom], min_contact_mm: int = 750) -> bool:
@@ -531,6 +621,135 @@ def solve_layout_alternatives(
     return results
 
 
+def solve_pareto_front(
+    sem_model: SemanticModel,
+    *,
+    max_candidates: int = 6,
+    base_seed: int = 42,
+    timeout_ms: int = 1200,
+    grid_step_mm: int = 200,
+    synthesize_corridor: bool = False,
+    synthesize_structure: bool = True,
+) -> list[SolveResult]:
+    """Compute a non-dominated Pareto front trading off carpet efficiency, daylight, and wet-stack compactness."""
+    weight_sweeps = [
+        (1, 1, 10),
+        (4, 1, 2),
+        (1, 4, 2),
+        (1, 1, 40),
+        (3, 3, 20),
+        (2, 4, 30),
+    ]
+    pool: list[SolveResult] = []
+    seen_sigs: set[tuple[tuple[str, int, int, int, int], ...]] = set()
+    for idx, (dm, cm, ww) in enumerate(weight_sweeps):
+        res = solve_layout(
+            sem_model,
+            DiagnosticBag(),
+            seed_override=base_seed + idx * 13,
+            timeout_ms_override=timeout_ms,
+            grid_step_mm=grid_step_mm,
+            synthesize_corridor=synthesize_corridor,
+            synthesize_structure=synthesize_structure,
+            wet_stack_weight=ww,
+            daylight_mult=dm,
+            compactness_mult=cm,
+        )
+        if res.status not in ("OPTIMAL", "FEASIBLE") or not res.rooms:
+            continue
+        sig = tuple(sorted((r.name, r.x_mm, r.y_mm, r.w_mm, r.h_mm) for r in res.rooms))
+        if sig in seen_sigs:
+            continue
+        seen_sigs.add(sig)
+        pool.append(res)
+
+    def dominates(a: SolveResult, b: SolveResult) -> bool:
+        ma, mb = a.pareto_metrics, b.pareto_metrics
+        # Higher carpet_efficiency, higher daylight_ratio, lower wet_stack_spread_m
+        ge_all = (
+            ma.get("carpet_efficiency", 0.0) >= mb.get("carpet_efficiency", 0.0)
+            and ma.get("daylight_ratio", 0.0) >= mb.get("daylight_ratio", 0.0)
+            and ma.get("wet_stack_spread_m", 1e9) <= mb.get("wet_stack_spread_m", 1e9)
+        )
+        gt_any = (
+            ma.get("carpet_efficiency", 0.0) > mb.get("carpet_efficiency", 0.0)
+            or ma.get("daylight_ratio", 0.0) > mb.get("daylight_ratio", 0.0)
+            or ma.get("wet_stack_spread_m", 1e9) < mb.get("wet_stack_spread_m", 1e9)
+        )
+        return ge_all and gt_any
+
+    front = [cand for cand in pool if not any(dominates(other, cand) for other in pool if other is not cand)]
+    front.sort(
+        key=lambda r: (
+            -r.pareto_metrics.get("carpet_efficiency", 0.0),
+            -r.pareto_metrics.get("daylight_ratio", 0.0),
+            r.pareto_metrics.get("wet_stack_spread_m", 0.0),
+        )
+    )
+    return front[:max_candidates] if front else pool[:max_candidates]
+
+
+def _split_collinear_wall_edges(
+    rooms: list[SolvedRoom],
+) -> list[tuple[tuple[int, int], tuple[int, int], list[str]]]:
+    """Split all room edges at vertex intersections so collinear partitions never overlap."""
+    xs = sorted({x for r in rooms for x in (r.x_mm, r.x_mm + r.w_mm)})
+    ys = sorted({y for r in rooms for y in (r.y_mm, r.y_mm + r.h_mm)})
+    seg_owners: dict[tuple[tuple[int, int], tuple[int, int]], list[str]] = {}
+
+    for r in rooms:
+        rx0, ry0, rx1, ry1 = r.x_mm, r.y_mm, r.x_mm + r.w_mm, r.y_mm + r.h_mm
+        # Horizontal edges y = ry0 and y = ry1
+        r_xs = [x for x in xs if rx0 <= x <= rx1]
+        for x_a, x_b in zip(r_xs, r_xs[1:]):
+            if x_b > x_a:
+                seg_owners.setdefault(((x_a, ry0), (x_b, ry0)), []).append(r.name)
+                seg_owners.setdefault(((x_a, ry1), (x_b, ry1)), []).append(r.name)
+        # Vertical edges x = rx0 and x = rx1
+        r_ys = [y for y in ys if ry0 <= y <= ry1]
+        for y_a, y_b in zip(r_ys, r_ys[1:]):
+            if y_b > y_a:
+                seg_owners.setdefault(((rx0, y_a), (rx0, y_b)), []).append(r.name)
+                seg_owners.setdefault(((rx1, y_a), (rx1, y_b)), []).append(r.name)
+
+    # Merge contiguous atomic segments that share the exact same owner set along the same line
+    merged: list[tuple[tuple[int, int], tuple[int, int], list[str]]] = []
+    # Horizontal lines
+    for y_val in ys:
+        h_segs = sorted(
+            ((p1[0], p2[0], sorted(set(own))) for (p1, p2), own in seg_owners.items() if p1[1] == y_val and p2[1] == y_val)
+        )
+        cur = None
+        for xa, xb, own in h_segs:
+            if cur is not None and cur[1] == xa and cur[2] == own:
+                cur = (cur[0], xb, own)
+            else:
+                if cur is not None:
+                    merged.append(((cur[0], y_val), (cur[1], y_val), cur[2]))
+                cur = (xa, xb, own)
+        if cur is not None:
+            merged.append(((cur[0], y_val), (cur[1], y_val), cur[2]))
+
+    # Vertical lines
+    for x_val in xs:
+        v_segs = sorted(
+            ((p1[1], p2[1], sorted(set(own))) for (p1, p2), own in seg_owners.items() if p1[0] == x_val and p2[0] == x_val)
+        )
+        cur = None
+        for ya, yb, own in v_segs:
+            if cur is not None and cur[1] == ya and cur[2] == own:
+                cur = (cur[0], yb, own)
+            else:
+                if cur is not None:
+                    merged.append(((x_val, cur[0]), (x_val, cur[1]), cur[2]))
+                cur = (ya, yb, own)
+        if cur is not None:
+            merged.append(((x_val, cur[0]), (x_val, cur[1]), cur[2]))
+
+    merged.sort(key=lambda item: (item[0], item[1]))
+    return merged
+
+
 def _materialize_solved_arch(
     project_ent: ResolvedEntity,
     level_ent: ResolvedEntity,
@@ -538,15 +757,19 @@ def _materialize_solved_arch(
     adjacencies: list[tuple[str, str, int]],
     seed: int,
     status: str,
+    *,
+    auto_openings: bool = True,
+    synthesize_structure: bool = False,
 ) -> str:
-    """Materialize an accepted solved layout into explicit canonical ArchLang v0.1 source with provenance."""
+    """Materialize an accepted solved layout into explicit canonical ArchLang source with provenance."""
     elev_q = level_ent.properties.get("elevation")
     h_q = level_ent.properties.get("height")
     elev_mm = int(round(elev_q.to_mm())) if isinstance(elev_q, Quantity) else 0
     h_mm = int(round(h_q.to_mm())) if isinstance(h_q, Quantity) else 3000
 
+    ver = "0.3" if synthesize_structure else "0.1"
     lines: list[str] = [
-        "@version 0.1;",
+        f"@version {ver};",
         f"// Materialized by ArchSpatial CP-SAT solver (status={status}, seed={seed})",
         "// Explicit geometry with provenance; review with architect before construction.",
         f"project {project_ent.name}_solved {{",
@@ -558,7 +781,7 @@ def _materialize_solved_arch(
         f"    height: {h_mm}mm;",
     ]
 
-    # Emit explicit rooms
+    room_by_name = {r.name: r for r in rooms}
     for r in rooms:
         lines.extend(
             [
@@ -571,33 +794,111 @@ def _materialize_solved_arch(
             ]
         )
 
-    # Deduplicate wall segments across room perimeters
-    edges: dict[tuple[tuple[int, int], tuple[int, int]], list[str]] = {}
-    for r in rooms:
-        segs = [
-            ((r.x_mm, r.y_mm), (r.x_mm + r.w_mm, r.y_mm)),
-            ((r.x_mm + r.w_mm, r.y_mm), (r.x_mm + r.w_mm, r.y_mm + r.h_mm)),
-            ((r.x_mm, r.y_mm + r.h_mm), (r.x_mm + r.w_mm, r.y_mm + r.h_mm)),
-            ((r.x_mm, r.y_mm), (r.x_mm, r.y_mm + r.h_mm)),
-        ]
-        for a, b in segs:
-            key = (a, b) if a < b else (b, a)
-            edges.setdefault(key, []).append(r.name)
+    split_walls = _split_collinear_wall_edges(rooms)
 
-    wall_idx = 1
-    for (p1, p2), owners in sorted(edges.items()):
+    # Pick longest shared segment per adjacent room pair for automatic door placement
+    best_pair_wall: dict[tuple[str, str], tuple[int, int]] = {}
+    for idx, (p1, p2, owners) in enumerate(split_walls):
+        if len(owners) == 2:
+            pair = (owners[0], owners[1])
+            slen = int(round(math.hypot(p2[0] - p1[0], p2[1] - p1[1])))
+            if slen >= 1050:
+                prev = best_pair_wall.get(pair)
+                if prev is None or slen > prev[1]:
+                    best_pair_wall[pair] = (idx, slen)
+
+    # Pick one primary exterior door on living / corridor / largest exterior wall
+    entry_wall_idx: int | None = None
+    best_entry_score = (-1, 0)
+    for idx, (p1, p2, owners) in enumerate(split_walls):
+        if len(owners) == 1:
+            slen = int(round(math.hypot(p2[0] - p1[0], p2[1] - p1[1])))
+            if slen < 1400:
+                continue
+            r_use = room_by_name[owners[0]].usage
+            prio = 3 if r_use == "living" else (2 if r_use == "corridor" else 1)
+            if (prio, slen) > best_entry_score:
+                best_entry_score = (prio, slen)
+                entry_wall_idx = idx
+
+    door_idx = 1
+    win_idx = 1
+    lit_rooms: set[str] = set()
+    hab_uses = {"living", "bedroom", "kitchen", "study", "dining"}
+
+    for idx, (p1, p2, owners) in enumerate(split_walls):
         thick = 115 if len(owners) > 1 else 230
+        slen = int(round(math.hypot(p2[0] - p1[0], p2[1] - p1[1])))
+        openings_lines: list[str] = []
+
+        if auto_openings:
+            if len(owners) == 2:
+                pair = (owners[0], owners[1])
+                picked = best_pair_wall.get(pair)
+                if picked is not None and picked[0] == idx:
+                    uses = {room_by_name[owners[0]].usage, room_by_name[owners[1]].usage}
+                    dw = 750 if uses & {"bathroom", "toilet"} else 900
+                    dh = min(2100, max(1800, h_mm - 300))
+                    if slen >= dw + 200 and dh <= h_mm:
+                        off = max(100, (slen - dw) // 2)
+                        openings_lines.append(
+                            f"      door D{door_idx:02d} {{ offset: {off}mm; width: {dw}mm; height: {dh}mm; swing: in_left; }}"
+                        )
+                        door_idx += 1
+            elif len(owners) == 1:
+                owner_name = owners[0]
+                r_use = room_by_name[owner_name].usage
+                if idx == entry_wall_idx:
+                    dw = 1050 if slen >= 1450 else 900
+                    dh = min(2100, max(1800, h_mm - 300))
+                    off = 250 if slen >= dw + 500 else max(100, (slen - dw) // 2)
+                    openings_lines.append(
+                        f"      door D_entry {{ offset: {off}mm; width: {dw}mm; height: {dh}mm; swing: in_left; }}"
+                    )
+                    # If entry wall is wide enough, also add a window clear of the door and corner columns
+                    rem_start = off + dw + 350
+                    rem_len = slen - rem_start - 350
+                    if rem_len >= 1000 and r_use in hab_uses and (900 + 1200) <= h_mm:
+                        ww = min(1600, rem_len)
+                        openings_lines.append(
+                            f"      window X{win_idx:02d} {{ offset: {rem_start}mm; width: {ww}mm; height: 1200mm; sill: 900mm; }}"
+                        )
+                        win_idx += 1
+                        lit_rooms.add(owner_name)
+                elif r_use in hab_uses and owner_name not in lit_rooms and slen >= 1400 and (900 + 1200) <= h_mm:
+                    ww = min(1600, slen - 700)
+                    if ww >= 600:
+                        off = (slen - ww) // 2
+                        openings_lines.append(
+                            f"      window X{win_idx:02d} {{ offset: {off}mm; width: {ww}mm; height: 1200mm; sill: 900mm; }}"
+                        )
+                        win_idx += 1
+                        lit_rooms.add(owner_name)
+
         lines.extend(
             [
-                f"    wall W{wall_idx:02d} {{",
+                f"    wall W{idx + 1:02d} {{",
                 f"      start: ({p1[0]}mm, {p1[1]}mm);",
                 f"      end: ({p2[0]}mm, {p2[1]}mm);",
                 f"      thickness: {thick}mm;",
                 f"      height: {h_mm}mm;",
+                *openings_lines,
                 "    }",
             ]
         )
-        wall_idx += 1
+
+    if synthesize_structure and rooms:
+        corners = sorted({(x, y) for r in rooms for x in (r.x_mm, r.x_mm + r.w_mm) for y in (r.y_mm, r.y_mm + r.h_mm)})
+        min_x = min(x for x, _ in corners)
+        max_x = max(x for x, _ in corners)
+        min_y = min(y for _, y in corners)
+        max_y = max(y for _, y in corners)
+        for c_idx, (cx, cy) in enumerate(corners, start=1):
+            ox = cx - 300 if cx == max_x and cx > min_x else cx
+            oy = cy - 300 if cy == max_y and cy > min_y else cy
+            lines.append(
+                f"    column C{c_idx:02d} {{ origin: ({ox}mm, {oy}mm); size: (300mm, 300mm); height: {h_mm}mm; }}"
+            )
 
     lines.extend(
         [
@@ -613,3 +914,4 @@ def _materialize_solved_arch(
         ]
     )
     return "\n".join(lines)
+

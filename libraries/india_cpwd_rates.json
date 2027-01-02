@@ -1,9 +1,9 @@
 {
   "schema": "archrates/0.1",
   "region": "India / NE Region Conceptual Reference (Illustrative Only)",
-  "standard": "IS-1200 / CPWD-aligned conceptual masonry comparison",
+  "standard": "IS-1200 / CPWD DSR-aligned conceptual takeoff & masonry comparison",
   "effective_date": "2027-01-01",
-  "disclaimer": "Illustrative conceptual rates in INR for scenario comparison only. Obtain current local supplier/contractor quotes before tender.",
+  "disclaimer": "Illustrative conceptual rates in INR for preliminary estimation & scenario comparison only. Obtain current CPWD DSR / State PWD SOR and local supplier quotes before tender.",
   "scenarios": [
     {
       "id": "red_brick_traditional",
@@ -35,5 +35,100 @@
       "contingency_pct": 5.0,
       "provenance": "Conceptual eco-brick planning alternative"
     }
-  ]
+  ],
+  "rebar_kg_per_m3": {
+    "footing": 85.0,
+    "column": 160.0,
+    "beam": 130.0,
+    "slab": 90.0,
+    "stair": 115.0,
+    "roof": 90.0,
+    "lintel": 110.0
+  },
+  "dsr_items": {
+    "earthwork_excavation": {
+      "dsr_code": "DSR-2.8.1",
+      "description": "Earthwork in excavation by mechanical/manual means in foundation trenches (IS 1200 Pt 1)",
+      "unit": "m3",
+      "rate_inr": 265.0
+    },
+    "pcc_m15_bed": {
+      "dsr_code": "DSR-4.1.3",
+      "description": "Providing and laying 100 mm PCC 1:2:4 (M15) leveling course under footings (IS 1200 Pt 2)",
+      "unit": "m3",
+      "rate_inr": 6250.0
+    },
+    "rcc_m25_substructure": {
+      "dsr_code": "DSR-5.33.1",
+      "description": "RCC M25 design mix in isolated footings & substructure excluding rebar/shuttering (IS 1200 Pt 2)",
+      "unit": "m3",
+      "rate_inr": 7450.0
+    },
+    "rcc_m25_superstructure": {
+      "dsr_code": "DSR-5.33.2",
+      "description": "RCC M25 design mix in columns, beams, slabs, stairs, lintels & roof excluding rebar/shuttering (IS 1200 Pt 2)",
+      "unit": "m3",
+      "rate_inr": 7950.0
+    },
+    "formwork_shuttering": {
+      "dsr_code": "DSR-5.9",
+      "description": "Centering and shuttering including strutting, propping and removal (IS 1200 Pt 5)",
+      "unit": "m2",
+      "rate_inr": 590.0
+    },
+    "tmt_fe500d_rebar": {
+      "dsr_code": "DSR-5.22.6",
+      "description": " Thermo-Mechanically Treated (TMT) Fe-500D ductile reinforcement bars for Seismic Zone V (IS 1786 / IS 13920)",
+      "unit": "kg",
+      "rate_inr": 86.0
+    },
+    "masonry_aac": {
+      "dsr_code": "DSR-6.38",
+      "description": "AAC block masonry in polymer-modified thin-bed mortar (IS 1200 Pt 3: no deduction <= 0.10 m2)",
+      "unit": "m3",
+      "rate_inr": 5900.0
+    },
+    "masonry_brick": {
+      "dsr_code": "DSR-6.1.1",
+      "description": "Brickwork in cement mortar 1:6 in superstructure (IS 1200 Pt 3: no deduction <= 0.10 m2)",
+      "unit": "m3",
+      "rate_inr": 6800.0
+    },
+    "plaster_internal_12mm": {
+      "dsr_code": "DSR-13.1.2",
+      "description": "12 mm cement plaster 1:6 on internal wall faces (IS 1200 Pt 12 tiered opening deductions)",
+      "unit": "m2",
+      "rate_inr": 285.0
+    },
+    "plaster_external_18mm": {
+      "dsr_code": "DSR-13.4.2",
+      "description": "18 mm two-coat cement plaster on external wall faces with waterproofing additive (IS 1200 Pt 12)",
+      "unit": "m2",
+      "rate_inr": 420.0
+    },
+    "flooring_vitrified": {
+      "dsr_code": "DSR-11.41.2",
+      "description": "600x600 mm double-charged vitrified floor tiles on 20 mm cement mortar bed (IS 1200 Pt 11)",
+      "unit": "m2",
+      "rate_inr": 1250.0
+    },
+    "flooring_antiskid": {
+      "dsr_code": "DSR-11.37",
+      "description": "Anti-skid ceramic / VDF heavy-duty flooring in wet areas, balconies & parking",
+      "unit": "m2",
+      "rate_inr": 1050.0
+    },
+    "door_flush_frame": {
+      "dsr_code": "DSR-9.21.1",
+      "description": "35 mm solid-core flush door shutter with hardwood/WPC chowkhat & SS hardware (IS 1200 Pt 8)",
+      "unit": "m2",
+      "rate_inr": 4850.0
+    },
+    "window_upvc_glazed": {
+      "dsr_code": "DSR-21.1",
+      "description": "uPVC / anodized aluminium casement/sliding window with 5 mm toughened glass & mosquito mesh",
+      "unit": "m2",
+      "rate_inr": 5600.0
+    }
+  }
 }

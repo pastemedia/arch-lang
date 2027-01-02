@@ -1,0 +1,64 @@
+{
+  "ArchLang v1.0 Project": {
+    "prefix": "project",
+    "body": [
+      "@version 1.0;",
+      "",
+      "project ${1:my_building} {",
+      "  label: \"${2:My Building}\";",
+      "  units: mm;",
+      "",
+      "  grid G {",
+      "    x: [(\"A\", 0mm), (\"B\", 5000mm)];",
+      "    y: [(\"1\", 0mm), (\"2\", 4000mm)];",
+      "  }",
+      "",
+      "  level ground {",
+      "    elevation: 0mm;",
+      "    height: 3000mm;",
+      "    $0",
+      "  }",
+      "}"
+    ],
+    "description": "Create an ArchLang v1.0 project with structural grid and ground level"
+  },
+  "Structural Grid": {
+    "prefix": "grid",
+    "body": [
+      "grid ${1:G} {",
+      "  x: [(\"A\", 0mm), (\"B\", ${2:5000mm})];",
+      "  y: [(\"1\", 0mm), (\"2\", ${3:4000mm})];",
+      "}"
+    ],
+    "description": "Declare a structural grid with @G.A1 intersections"
+  },
+  "Parametric Module": {
+    "prefix": "module",
+    "body": [
+      "module ${1:frame_bay}(${2:h}: ${3:3000mm}) {",
+      "  $0",
+      "}"
+    ],
+    "description": "Declare a parameterized reusable module"
+  },
+  "Clone Typical Level": {
+    "prefix": "clone",
+    "body": [
+      "level ${1:second} = clone(${2:first}, label: \"${3:Second Floor}\", elevation: ${4:6000mm});"
+    ],
+    "description": "Clone an existing level with overridden elevation and label"
+  },
+  "Wall with Door & Window": {
+    "prefix": "wall",
+    "body": [
+      "wall ${1:W_01} {",
+      "  start: (${2:0mm}, ${3:0mm});",
+      "  end: (${4:5000mm}, ${5:0mm});",
+      "  thickness: ${6:230mm};",
+      "  height: ${7:3000mm};",
+      "  door ${8:D_01} { offset: 900mm; width: 900mm; height: 2100mm; }",
+      "}"
+    ],
+    "description": "Create a wall with a hosted door opening"
+  }
+}

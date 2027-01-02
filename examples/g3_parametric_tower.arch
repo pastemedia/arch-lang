@@ -1,0 +1,379 @@
+@version 1.0;
+
+// =============================================================================
+// FLAGSHIP PARAMETRIC G+3 RESIDENTIAL BUILDING (ArchLang v1.0)
+// Demonstrates first-class `grid` (`@G.B2` intersections + vector offsets),
+// parameterized `module` / `use`, bounded `repeat`, and typical-floor `clone(...)`
+// — expressing a complete 5-level G+3 building with zero copy-paste boilerplate.
+// =============================================================================
+
+project g3_parametric_apartment {
+  label: "Parametric G+3 Residential Building (Grid + Module + Clone)";
+  units: mm;
+
+  let ext_t = 230mm;
+  let int_t = 115mm;
+  let flr_h = 3000mm;
+
+  material aac_block {
+    name: "AAC Block Masonry";
+    unit_rate: 5900 INR;
+    rate_unit: m3;
+  }
+
+  material rcc_m25 {
+    name: "RCC M25 Structural Concrete";
+    unit_rate: 7200 INR;
+    rate_unit: m3;
+  }
+
+  material vitrified_tile {
+    name: "Vitrified Floor Tile";
+    unit_rate: 1250 INR;
+    rate_unit: m2;
+  }
+
+  material anti_skid_tile {
+    name: "Anti-Skid Ceramic Tile";
+    unit_rate: 1100 INR;
+    rate_unit: m2;
+  }
+
+  site plot_15x18 {
+    boundary: [(-2.5m, -3.5m), (12.5m, -3.5m), (12.5m, 14.5m), (-2.5m, 14.5m)];
+    north_angle: 0deg;
+    setbacks: (3.5m, 2.5m, 2.5m, 2.5m);
+  }
+
+  grid G {
+    label: "Primary Structural Grid";
+    x: [("A", 0mm), ("B", 4850mm), ("C", 9700mm)];
+    y: [("1", 0mm), ("2", 6200mm), ("3", 9600mm), ("4", 11550mm)];
+  }
+
+  module frame_columns_and_beams(col_h: 3000mm) {
+    column C_A1 { origin: @G.A1; size: (300mm, 450mm); height: col_h; material: "rcc_m25"; }
+    column C_B1 { origin: @G.B1; size: (300mm, 450mm); height: col_h; material: "rcc_m25"; }
+    column C_C1 { origin: @G.C1; size: (300mm, 450mm); height: col_h; material: "rcc_m25"; }
+
+    column C_A2 { origin: @G.A2; size: (300mm, 450mm); height: col_h; material: "rcc_m25"; }
+    column C_B2 { origin: @G.B2; size: (300mm, 450mm); height: col_h; material: "rcc_m25"; }
+    column C_C2 { origin: @G.C2; size: (300mm, 450mm); height: col_h; material: "rcc_m25"; }
+
+    column C_A3 { origin: @G.A3; size: (300mm, 450mm); height: col_h; material: "rcc_m25"; }
+    column C_B3 { origin: @G.B3; size: (300mm, 450mm); height: col_h; material: "rcc_m25"; }
+    column C_C3 { origin: @G.C3; size: (300mm, 450mm); height: col_h; material: "rcc_m25"; }
+
+    column C_A4 { origin: @G.A4; size: (300mm, 450mm); height: col_h; material: "rcc_m25"; }
+    column C_B4 { origin: @G.B4; size: (300mm, 450mm); height: col_h; material: "rcc_m25"; }
+    column C_C4 { origin: @G.C4; size: (300mm, 450mm); height: col_h; material: "rcc_m25"; }
+
+    beam B_Y1 { start: (@G.A1 + (150mm, 150mm)); end: (@G.C1 + (150mm, 150mm)); width: 230mm; depth: 350mm; elevation: col_h; material: "rcc_m25"; }
+    beam B_Y2 { start: (@G.A2 + (150mm, 150mm)); end: (@G.C2 + (150mm, 150mm)); width: 230mm; depth: 350mm; elevation: col_h; material: "rcc_m25"; }
+    beam B_Y3 { start: (@G.A3 + (150mm, 150mm)); end: (@G.C3 + (150mm, 150mm)); width: 230mm; depth: 350mm; elevation: col_h; material: "rcc_m25"; }
+    beam B_Y4 { start: (@G.A4 + (150mm, 335mm)); end: (@G.C4 + (150mm, 335mm)); width: 230mm; depth: 350mm; elevation: col_h; material: "rcc_m25"; }
+
+    beam B_XA { start: (@G.A1 + (150mm, 150mm)); end: (@G.A4 + (150mm, 335mm)); width: 230mm; depth: 350mm; elevation: col_h; material: "rcc_m25"; }
+    beam B_XB { start: (@G.B1 + (150mm, 150mm)); end: (@G.B3 + (150mm, 150mm)); width: 230mm; depth: 350mm; elevation: col_h; material: "rcc_m25"; }
+    beam B_XC { start: (@G.C1 + (150mm, 150mm)); end: (@G.C4 + (150mm, 335mm)); width: 230mm; depth: 350mm; elevation: col_h; material: "rcc_m25"; }
+  }
+
+  // ---------------------------------------------------------------------------
+  // STILT LEVEL (+0.00m): Parking Bays (generated via `repeat`) & Core Exit
+  // ---------------------------------------------------------------------------
+  level stilt {
+    label: "Stilt Parking & Core";
+    elevation: 0mm;
+    height: flr_h;
+
+    slab stilt_slab {
+      boundary: [(0m, 0m), (10m, 0m), (10m, 12m), (0m, 12m)];
+      thickness: 150mm;
+      material: "rcc_m25";
+    }
+
+    use frame_columns_and_beams(col_h: flr_h) as frm;
+
+    repeat i in 0..2 {
+      furniture bay {
+        asset: "parking_car_bay";
+        label: "Car Parking Bay";
+        origin: (650mm + i * 3100mm, 700mm);
+        size: (2500mm, 5000mm);
+        height: 1600mm;
+      }
+    }
+
+    wall W_core_s {
+      start: (115mm, 9950mm);
+      end: (9885mm, 9950mm);
+      thickness: ext_t;
+      height: flr_h;
+      material: "aac_block";
+      door D_stilt_core { offset: 5800mm; width: 1200mm; height: 2100mm; }
+    }
+    wall W_core_n {
+      start: (115mm, 11885mm);
+      end: (9885mm, 11885mm);
+      thickness: ext_t;
+      height: flr_h;
+      material: "aac_block";
+      door D_site_exit { offset: 7200mm; width: 1200mm; height: 2100mm; }
+    }
+    wall W_core_w { start: (115mm, 9950mm); end: (115mm, 11885mm); thickness: ext_t; height: flr_h; material: "aac_block"; }
+    wall W_core_e { start: (9885mm, 9950mm); end: (9885mm, 11885mm); thickness: ext_t; height: flr_h; material: "aac_block"; }
+
+    stair ST_01 {
+      origin: (1500mm, 10200mm);
+      width: 1200mm;
+      rise: flr_h;
+      run: 4000mm;
+      steps: 16;
+      material: "rcc_m25";
+    }
+
+    room parking_court {
+      label: "Stilt Parking Court";
+      use: garage;
+      finish: "vitrified_tile";
+      origin: (0m, 0m);
+      size: (10m, 9.95m);
+    }
+    room stilt_lobby {
+      label: "Entrance & Stair Lobby";
+      use: corridor;
+      finish: "vitrified_tile";
+      origin: (0m, 9.95m);
+      size: (10m, 2.05m);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // FIRST FLOOR (+3.00m): Prototype Residential Floor (Cloned to 2nd & 3rd)
+  // ---------------------------------------------------------------------------
+  level first {
+    label: "First Floor (Prototype)";
+    elevation: 3000mm;
+    height: flr_h;
+
+    slab flr_slab {
+      boundary: [(0m, 0m), (10m, 0m), (10m, 12m), (0m, 12m)];
+      holes: [[(1450mm, 10150mm), (5600mm, 10150mm), (5600mm, 11450mm), (1450mm, 11450mm)]];
+      thickness: 150mm;
+      material: "rcc_m25";
+    }
+
+    use frame_columns_and_beams(col_h: flr_h) as frm;
+
+    // Exterior envelope walls with daylight windows avoiding columns
+    wall W_s {
+      start: (115mm, 115mm);
+      end: (9885mm, 115mm);
+      thickness: ext_t;
+      height: flr_h;
+      material: "aac_block";
+      window W_liv_s { offset: 1100mm; width: 2600mm; height: 1650mm; sill: 750mm; }
+      window W_kit_s { offset: 6400mm; width: 2200mm; height: 1500mm; sill: 900mm; }
+    }
+    wall W_n {
+      start: (115mm, 11885mm);
+      end: (9885mm, 11885mm);
+      thickness: ext_t;
+      height: flr_h;
+      material: "aac_block";
+      window W_core_n { offset: 5400mm; width: 1800mm; height: 1350mm; sill: 900mm; }
+    }
+    wall W_w {
+      start: (115mm, 115mm);
+      end: (115mm, 11885mm);
+      thickness: ext_t;
+      height: flr_h;
+      material: "aac_block";
+      window W_liv_w { offset: 1500mm; width: 2600mm; height: 1650mm; sill: 750mm; }
+      window W_bed1_w { offset: 6700mm; width: 2200mm; height: 1650mm; sill: 750mm; }
+    }
+    wall W_e {
+      start: (9885mm, 115mm);
+      end: (9885mm, 11885mm);
+      thickness: ext_t;
+      height: flr_h;
+      material: "aac_block";
+      window W_kit_e { offset: 1400mm; width: 1800mm; height: 1350mm; sill: 900mm; }
+      window W_bath1_e { offset: 4800mm; width: 750mm; height: 750mm; sill: 1500mm; }
+      window W_bed2_e { offset: 6700mm; width: 2200mm; height: 1650mm; sill: 750mm; }
+    }
+
+    // Interior partitions with clear doors (no trapped rooms)
+    wall P_y62_w {
+      start: (230mm, 6200mm);
+      end: (4400mm, 6200mm);
+      thickness: int_t;
+      height: flr_h;
+      material: "aac_block";
+    }
+    wall P_y62_mid {
+      start: (4400mm, 6200mm);
+      end: (6800mm, 6200mm);
+      thickness: int_t;
+      height: flr_h;
+      material: "aac_block";
+      door D_hall { offset: 950mm; width: 1050mm; height: 2100mm; }
+    }
+    wall P_y62_e {
+      start: (6800mm, 6200mm);
+      end: (9770mm, 6200mm);
+      thickness: int_t;
+      height: flr_h;
+      material: "aac_block";
+    }
+    wall P_kit_w {
+      start: (6200mm, 230mm);
+      end: (6200mm, 6200mm);
+      thickness: int_t;
+      height: flr_h;
+      material: "aac_block";
+      door D_kit { offset: 1400mm; width: 1000mm; height: 2100mm; }
+      door D_bath1 { offset: 4600mm; width: 800mm; height: 2100mm; }
+    }
+    wall P_bath1_s {
+      start: (6200mm, 4200mm);
+      end: (9770mm, 4200mm);
+      thickness: int_t;
+      height: flr_h;
+      material: "aac_block";
+    }
+    wall P_bed1_e {
+      start: (4400mm, 6200mm);
+      end: (4400mm, 9950mm);
+      thickness: int_t;
+      height: flr_h;
+      material: "aac_block";
+      door D_bed1 { offset: 1200mm; width: 1000mm; height: 2100mm; }
+    }
+    wall P_bed2_w {
+      start: (6800mm, 6200mm);
+      end: (6800mm, 9950mm);
+      thickness: int_t;
+      height: flr_h;
+      material: "aac_block";
+      door D_bed2 { offset: 1200mm; width: 1000mm; height: 2100mm; }
+    }
+    wall P_core_s {
+      start: (230mm, 9950mm);
+      end: (9770mm, 9950mm);
+      thickness: ext_t;
+      height: flr_h;
+      material: "aac_block";
+      door D_apt_entry { offset: 5300mm; width: 1050mm; height: 2100mm; }
+      door D_bath2 { offset: 7900mm; width: 800mm; height: 2100mm; }
+    }
+    wall P_bath2_w {
+      start: (7600mm, 9950mm);
+      end: (7600mm, 11770mm);
+      thickness: int_t;
+      height: flr_h;
+      material: "aac_block";
+    }
+
+    stair ST_flr {
+      origin: (1500mm, 10200mm);
+      width: 1200mm;
+      rise: flr_h;
+      run: 4000mm;
+      steps: 16;
+      material: "rcc_m25";
+    }
+
+    room living {
+      label: "Living & Dining";
+      use: living;
+      finish: "vitrified_tile";
+      origin: (0m, 0m);
+      size: (6.2m, 6.2m);
+    }
+    room kitchen {
+      label: "Kitchen";
+      use: kitchen;
+      finish: "vitrified_tile";
+      origin: (6.2m, 0m);
+      size: (3.8m, 4.2m);
+    }
+    room bath1 {
+      label: "Common Bath";
+      use: bathroom;
+      finish: "anti_skid_tile";
+      origin: (6.2m, 4.2m);
+      size: (3.8m, 2.0m);
+    }
+    room bed1 {
+      label: "Master Bedroom";
+      use: bedroom;
+      finish: "vitrified_tile";
+      origin: (0m, 6.2m);
+      size: (4.4m, 3.75m);
+    }
+    room corridor {
+      label: "Central Hall";
+      use: corridor;
+      finish: "vitrified_tile";
+      origin: (4.4m, 6.2m);
+      size: (2.4m, 3.75m);
+    }
+    room bed2 {
+      label: "Bedroom 2";
+      use: bedroom;
+      finish: "vitrified_tile";
+      origin: (6.8m, 6.2m);
+      size: (3.2m, 3.75m);
+    }
+    room stair_core {
+      label: "Stair & Lift Lobby";
+      use: corridor;
+      finish: "vitrified_tile";
+      origin: (0m, 9.95m);
+      size: (7.6m, 2.05m);
+    }
+    room bath2 {
+      label: "Guest Bath";
+      use: bathroom;
+      finish: "anti_skid_tile";
+      origin: (7.6m, 9.95m);
+      size: (2.4m, 2.05m);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // TYPICAL UPPER FLOORS (+6.00m & +9.00m): Zero-Boilerplate `clone(...)`
+  // ---------------------------------------------------------------------------
+  level second = clone(first, label: "Second Floor (Typical Clone)", elevation: 6000mm);
+  level third = clone(first, label: "Third Floor (Typical Clone)", elevation: 9000mm);
+
+  // ---------------------------------------------------------------------------
+  // TERRACE LEVEL (+12.00m): Roof Slab with Stairwell Cutout & Mumty
+  // ---------------------------------------------------------------------------
+  level terrace {
+    label: "Terrace & Stair Headroom";
+    elevation: 12000mm;
+    height: 2800mm;
+
+    slab roof_slab {
+      boundary: [(0m, 0m), (10m, 0m), (10m, 12m), (0m, 12m)];
+      holes: [[(1450mm, 10150mm), (5600mm, 10150mm), (5600mm, 11450mm), (1450mm, 11450mm)]];
+      thickness: 150mm;
+      material: "rcc_m25";
+    }
+
+    wall M_s { start: (1200mm, 9950mm); end: (6000mm, 9950mm); thickness: ext_t; height: 2800mm; material: "aac_block"; door D_terrace { offset: 3600mm; width: 1000mm; height: 2100mm; } }
+    wall M_n { start: (1200mm, 11885mm); end: (6000mm, 11885mm); thickness: ext_t; height: 2800mm; material: "aac_block"; }
+    wall M_w { start: (1200mm, 9950mm); end: (1200mm, 11885mm); thickness: ext_t; height: 2800mm; material: "aac_block"; }
+    wall M_e { start: (6000mm, 9950mm); end: (6000mm, 11885mm); thickness: ext_t; height: 2800mm; material: "aac_block"; }
+
+    room open_terrace {
+      label: "Open Terrace Deck";
+      use: balcony;
+      finish: "anti_skid_tile";
+      origin: (0m, 0m);
+      size: (10m, 9.95m);
+    }
+  }
+}

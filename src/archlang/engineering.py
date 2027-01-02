@@ -394,13 +394,65 @@ def evaluate_engineering(model: SemanticModel) -> dict[str, Any]:
             "code": "ENG-DAY-01",
             "message": f"All {daylight_checked} habitable room(s) meet the 10% window-to-floor-area daylight ratio.",
         })
+    # --- 7b. PATH-BASED WALKING EGRESS & ACCESSIBILITY (Dijkstra portal graph) ---
+    from .diagnostics import DiagnosticBag
+    from .egress import evaluate_project_egress
+    from .geom2d import build_geometry
+
+    tmp_diags = DiagnosticBag()
+    pgeoms = build_geometry(model, tmp_diags)
+    max_walking_egress_m = round(max_egress_m, 2)
+    trapped_rooms: list[str] = []
+    dead_end_count = 0
+    accessibility_issue_count = 0
+    if pgeoms:
+        eg = evaluate_project_egress(pgeoms[0], travel_limit_m=EGRESS_LIMIT_M)
+        es = eg["summary"]
+        if es["max_walking_distance_m"] > 0:
+            max_walking_egress_m = es["max_walking_distance_m"]
+        trapped_rooms = es["trapped_rooms"]
+        dead_end_count = es["dead_end_corridor_count"]
+        accessibility_issue_count = es["accessibility_issue_count"]
+        for tr in trapped_rooms:
+            egress_warnings += 1
+            findings.append({
+                "discipline": "emergency",
+                "status": "WARNING",
+                "code": "ENG-FIR-07",
+                "message": f"Habitable room '{tr}' has enclosing walls with no connected >=750 mm door route to a stair/exterior exit.",
+            })
+        for over_r in es["over_limit_rooms"]:
+            egress_warnings += 1
+            findings.append({
+                "discipline": "emergency",
+                "status": "WARNING",
+                "code": "ENG-FIR-08",
+                "message": f"Walking-path egress travel distance around walls exceeds {EGRESS_LIMIT_M} m for '{over_r}'.",
+            })
+        if dead_end_count > 0:
+            egress_warnings += 1
+            findings.append({
+                "discipline": "emergency",
+                "status": "WARNING",
+                "code": "ENG-FIR-09",
+                "message": f"{dead_end_count} corridor(s) exceed the 6.0 m single-direction dead-end limit (NBC 2016 Part 4).",
+            })
+        if accessibility_issue_count > 0:
+            findings.append({
+                "discipline": "accessibility",
+                "status": "MANUAL_REVIEW",
+                "code": "ENG-ACC-01",
+                "message": f"{accessibility_issue_count} barrier-free note(s) (<900 mm door leaves or <1500 mm corridor turning circle).",
+            })
+
     findings.append({
         "discipline": "emergency",
         "status": "MANUAL_REVIEW" if egress_warnings == 0 else "WARNING",
         "code": "ENG-FIR-06",
         "message": (
-            f"Max straight-line room-to-exit distance {max_egress_m:.1f} m (exits = stairs + exterior doors). "
-            "True walking paths around walls are longer; verify NBC Part 4 travel distances."
+            f"Max walking-path room-to-exit distance {max_walking_egress_m:.1f} m "
+            f"(straight-line {max_egress_m:.1f} m; trapped_rooms={len(trapped_rooms)}; dead_ends={dead_end_count}). "
+            "Verify NBC Part 4 travel distances and statutory fire NOC."
         ),
     })
 
@@ -428,6 +480,10 @@ def evaluate_engineering(model: SemanticModel) -> dict[str, Any]:
             "circuits_assumed_length": assumed_length_circuits,
             "fire_devices": len(fire_devices),
             "max_egress_distance_m": round(max_egress_m, 2),
+            "max_walking_egress_m": round(max_walking_egress_m, 2),
+            "trapped_rooms": trapped_rooms,
+            "dead_end_corridors": dead_end_count,
+            "accessibility_issues": accessibility_issue_count,
             "egress_warnings": egress_warnings,
         },
         "findings": findings,
