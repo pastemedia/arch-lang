@@ -598,6 +598,40 @@ def main(argv: list[str] | None = None) -> int:
     p_eng.add_argument("--json", action="store_true")
     p_eng.set_defaults(func=_cmd_engineer)
 
+    p_clash = sub.add_parser("clash", help="Run conceptual clash detection (2D plan overlap + Z-range filtering)")
+    p_clash.add_argument("file")
+    p_clash.add_argument("--json", action="store_true")
+    p_clash.add_argument("--strict", action="store_true", help="Exit 3 if any clash ERROR is found (for CI)")
+    p_clash.set_defaults(func=_cmd_clash)
+
+    p_ana = sub.add_parser("analytical", help="Export ETABS/OpenSees-ready centerline structural stick model JSON")
+    p_ana.add_argument("file")
+    p_ana.add_argument("-o", "--out")
+    p_ana.set_defaults(func=_cmd_analytical)
+
+    p_idxf = sub.add_parser("import-dxf", help="Import ASCII DXF LINE/LWPOLYLINE geometry into starter .arch source")
+    p_idxf.add_argument("dxf_file")
+    p_idxf.add_argument("-o", "--out")
+    p_idxf.add_argument("--name")
+    p_idxf.set_defaults(func=_cmd_import_dxf)
+
+    p_sheets = sub.add_parser("sheets", help="Export multi-sheet vector PDF drawing set (cover, plans, schedules)")
+    p_sheets.add_argument("file")
+    p_sheets.add_argument("-o", "--out", required=True)
+    p_sheets.add_argument("--scale", type=float, default=100.0)
+    p_sheets.set_defaults(func=_cmd_sheets)
+
+    p_csv = sub.add_parser("boq-csv", help="Export per-line BOQ takeoff (with category) as CSV")
+    p_csv.add_argument("file")
+    p_csv.add_argument("-o", "--out")
+    p_csv.set_defaults(func=_cmd_boq_csv)
+
+    p_watch = sub.add_parser("watch", help="Watch an .arch file and re-run check/clash/engineer on save")
+    p_watch.add_argument("file")
+    p_watch.add_argument("--once", action="store_true")
+    p_watch.add_argument("--interval", type=float, default=0.8)
+    p_watch.set_defaults(func=_cmd_watch)
+
     args = parser.parse_args(argv)
     return int(args.func(args))
 
@@ -668,6 +702,140 @@ def _cmd_scenarios(args: argparse.Namespace) -> int:
                 f"(base={sc['base_material_inr']:,.2f}, waste={sc['wastage_inr']:,.2f}, "
                 f"labour={sc['labour_inr']:,.2f}, GST={sc['gst_inr']:,.2f}, cont={sc['contingency_inr']:,.2f})"
             )
+    return ExitCode.SUCCESS
+
+
+def _cmd_clash(args: argparse.Namespace) -> int:
+    from .clash import detect_clashes
+
+    _, _, model, pgeoms, _, diags = _compile_file(Path(args.file))
+    if diags.blocks_export() or not pgeoms:
+        _print_diags(diags, as_json=args.json)
+        return diags.exit_code()
+    rep = detect_clashes(pgeoms[0], model)
+    if args.json:
+        print(json.dumps(rep, indent=2))
+    else:
+        s = rep["summary"]
+        print(
+            f"Clash Detection ({rep['project']}): {s['total']} findings "
+            f"({s['errors']} errors, {s['warnings']} warnings, {s.get('info', 0)} info "
+            f"across {s['levels_checked']} levels)"
+        )
+        for f in rep["findings"]:
+            print(f"  [{f['severity']:7s}] {f['code']} ({f['level']}): {f['message']}")
+    if getattr(args, "strict", False) and rep["summary"]["errors"]:
+        return ExitCode.INVALID_MODEL
+    return ExitCode.SUCCESS
+
+
+def _cmd_analytical(args: argparse.Namespace) -> int:
+    from .export_analytical import export_analytical_json
+
+    _, _, model, pgeoms, _, diags = _compile_file(Path(args.file))
+    if diags.blocks_export() or not pgeoms:
+        _print_diags(diags, as_json=False)
+        return diags.exit_code()
+    out_json = export_analytical_json(pgeoms[0], model)
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(out_json, encoding="utf-8")
+        print(f"Wrote analytical model to {out_path}")
+    else:
+        print(out_json, end="")
+    return ExitCode.SUCCESS
+
+
+def _cmd_import_dxf(args: argparse.Namespace) -> int:
+    from .import_dxf import import_dxf_file
+
+    src_path = Path(args.dxf_file)
+    if not src_path.is_file():
+        print(f"File not found: {src_path}", file=sys.stderr)
+        return ExitCode.IO_ERROR
+    arch_src = import_dxf_file(src_path, args.name)
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(arch_src, encoding="utf-8")
+        print(f"Wrote starter ArchLang file to {out_path}")
+    else:
+        print(arch_src, end="")
+    return ExitCode.SUCCESS
+
+
+def _cmd_sheets(args: argparse.Namespace) -> int:
+    from .export_sheets import export_drawing_set_pdf
+
+    _, _, _, pgeoms, _, diags = _compile_file(Path(args.file))
+    if diags.blocks_export() or not pgeoms:
+        _print_diags(diags, as_json=False)
+        return diags.exit_code()
+    pdf_bytes = export_drawing_set_pdf(pgeoms[0], scale_denom=args.scale)
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_bytes(pdf_bytes)
+    print(f"Wrote multi-sheet drawing set PDF ({len(pdf_bytes)} bytes) to {out_path}")
+    return ExitCode.SUCCESS
+
+
+def _cmd_boq_csv(args: argparse.Namespace) -> int:
+    from .cost_csv import export_boq_csv
+
+    _, _, model, pgeoms, _, diags = _compile_file(Path(args.file))
+    if diags.blocks_export() or not pgeoms:
+        _print_diags(diags, as_json=False)
+        return diags.exit_code()
+    qrep = compute_quantities(model, pgeoms[0], diags)
+    csv_text = export_boq_csv(qrep)
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(csv_text, encoding="utf-8")
+        print(f"Wrote BOQ CSV to {out_path}")
+    else:
+        print(csv_text, end="")
+    return ExitCode.SUCCESS
+
+
+def _cmd_watch(args: argparse.Namespace) -> int:
+    import time
+
+    from .clash import detect_clashes
+    from .engineering import evaluate_engineering
+
+    target = Path(args.file)
+    if not target.is_file():
+        print(f"File not found: {target}", file=sys.stderr)
+        return ExitCode.IO_ERROR
+
+    def run_pass() -> None:
+        _, _, model, pgeoms, _, diags = _compile_file(target)
+        errs = sum(1 for d in diags.items if d.severity.value == "error")
+        warns = sum(1 for d in diags.items if d.severity.value == "warning")
+        if pgeoms and not diags.blocks_export():
+            cs = detect_clashes(pgeoms[0], model)["summary"]
+            clash_txt = f"clash_errors={cs['errors']} clash_warnings={cs['warnings']}"
+        else:
+            clash_txt = "clash=skipped"
+        eng_n = len(evaluate_engineering(model)["findings"]) if not diags.has_errors() else 0
+        print(f"[watch] {target.name}: errors={errs} warnings={warns} {clash_txt} eng_findings={eng_n}", flush=True)
+
+    run_pass()
+    if args.once:
+        return ExitCode.SUCCESS
+    last_mtime = target.stat().st_mtime
+    try:
+        while True:
+            time.sleep(max(0.2, args.interval))
+            if target.exists():
+                cur = target.stat().st_mtime
+                if cur != last_mtime:
+                    last_mtime = cur
+                    run_pass()
+    except KeyboardInterrupt:
+        pass
     return ExitCode.SUCCESS
 
 

@@ -6,6 +6,7 @@ import json
 import sys
 from typing import Any
 
+from . import __version__
 from .diagnostics import DiagnosticBag, Severity
 from .formatter import format_document
 from .geom2d import build_geometry
@@ -73,7 +74,7 @@ class ArchLanguageServer:
                             "documentFormattingProvider": True,
                             "hoverProvider": True,
                         },
-                        "serverInfo": {"name": "archlang-lsp", "version": "0.1.0"},
+                        "serverInfo": {"name": "archlang-lsp", "version": __version__},
                     },
                 }
             )
@@ -92,7 +93,46 @@ class ArchLanguageServer:
                 {"label": k, "kind": 7, "detail": f"ArchLang entity ({k})"}
                 for k in sorted(ENTITY_SCHEMA.keys())
             ]
+            seen_keys: set[str] = set()
+            for spec in ENTITY_SCHEMA.values():
+                for prop_key in spec[1]:
+                    if prop_key not in seen_keys:
+                        seen_keys.add(prop_key)
+                        items.append({"label": prop_key, "kind": 10, "detail": "ArchLang property key"})
+            for unit_lbl in ("mm", "cm", "m", "m2", "m3", "L", "W", "kW", "A", "deg", "INR"):
+                items.append({"label": unit_lbl, "kind": 11, "detail": "ArchLang unit"})
             self._send({"jsonrpc": "2.0", "id": msg_id, "result": items})
+        elif method == "textDocument/hover":
+            uri = params.get("textDocument", {}).get("uri", "")
+            pos = params.get("position", {})
+            text = self.docs.get(uri, "")
+            lines = text.splitlines()
+            line_idx = int(pos.get("line", 0))
+            char_idx = int(pos.get("character", 0))
+            word = ""
+            if 0 <= line_idx < len(lines):
+                ln = lines[line_idx]
+                start = char_idx
+                while start > 0 and (ln[start - 1].isalnum() or ln[start - 1] == "_"):
+                    start -= 1
+                end = char_idx
+                while end < len(ln) and (ln[end].isalnum() or ln[end] == "_"):
+                    end += 1
+                word = ln[start:end]
+            if word in ENTITY_SCHEMA:
+                req_set, allowed_set, child_set = ENTITY_SCHEMA[word]
+                req = sorted(req_set)
+                opt = sorted(set(allowed_set) - set(req_set))
+                children = sorted(child_set)
+                md = (
+                    f"**ArchLang entity `{word}`**\n\n"
+                    f"- Required: {', '.join(f'`{k}`' for k in req) or 'none'}\n"
+                    f"- Optional: {', '.join(f'`{k}`' for k in opt) or 'none'}\n"
+                    f"- Children: {', '.join(f'`{k}`' for k in children) or 'none'}"
+                )
+                self._send({"jsonrpc": "2.0", "id": msg_id, "result": {"contents": {"kind": "markdown", "value": md}}})
+            else:
+                self._send({"jsonrpc": "2.0", "id": msg_id, "result": None})
         elif method == "textDocument/formatting":
             uri = params["textDocument"]["uri"]
             text = self.docs.get(uri, "")

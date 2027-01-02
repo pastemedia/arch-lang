@@ -1,0 +1,84 @@
+{
+  "schema": "archrule/0.3",
+  "pack_id": "in-nbc2016-general-residential-screening-0.1",
+  "jurisdiction": "India (General Residential Screening — values drawn from NBC 2016 Part 3; not a statutory pack)",
+  "edition": "2027.01-draft",
+  "review_status": "conceptual_screening_requires_architect_review",
+  "disclaimer": "Conceptual screening only. Values are commonly cited NBC 2016 Part 3 minimums, transcribed without legal review; state/municipal bye-laws may differ or override. Verify against the official NBC text and local bye-laws and obtain licensed architect / engineer approval.",
+  "rules": [
+    {
+      "id": "NBC-GEN-001",
+      "title": "Habitable room area (living/bedroom >= 9.5 m2)",
+      "source_clause": "NBC 2016 Part 3 (habitable room size) — verify edition & local bye-law",
+      "check_type": "min_room_area",
+      "applies_to_uses": ["living", "bedroom"],
+      "min_m2": 9.5
+    },
+    {
+      "id": "NBC-GEN-002",
+      "title": "Kitchen area (>= 5.0 m2)",
+      "source_clause": "NBC 2016 Part 3 (kitchen size) — verify edition & local bye-law",
+      "check_type": "min_room_area",
+      "applies_to_uses": ["kitchen"],
+      "min_m2": 5.0
+    },
+    {
+      "id": "NBC-GEN-003",
+      "title": "Bathroom area (>= 1.8 m2)",
+      "source_clause": "NBC 2016 Part 3 (bathroom size) — verify edition & local bye-law",
+      "check_type": "min_room_area",
+      "applies_to_uses": ["bathroom"],
+      "min_m2": 1.8
+    },
+    {
+      "id": "NBC-GEN-004",
+      "title": "Water closet area (>= 1.1 m2)",
+      "source_clause": "NBC 2016 Part 3 (WC size) — verify edition & local bye-law",
+      "check_type": "min_room_area",
+      "applies_to_uses": ["toilet"],
+      "min_m2": 1.1
+    },
+    {
+      "id": "NBC-GEN-005",
+      "title": "Minimum door leaf width (>= 750 mm)",
+      "source_clause": "Conceptual screening value (900 mm recommended for habitable rooms / accessibility)",
+      "check_type": "min_door_width",
+      "min_mm": 750
+    },
+    {
+      "id": "NBC-GEN-006",
+      "title": "Habitable clear height (>= 2750 mm)",
+      "source_clause": "NBC 2016 Part 3 (height of rooms) — verify edition & local bye-law",
+      "check_type": "min_ceiling_height",
+      "min_mm": 2750
+    },
+    {
+      "id": "NBC-GEN-007",
+      "title": "Glazing-to-floor ratio heuristic (>= 10%)",
+      "source_clause": "Heuristic daylight/ventilation proxy (NBC lighting & ventilation clauses apply; not a simulation)",
+      "check_type": "glazing_ratio_heuristic",
+      "min_ratio": 0.10
+    },
+    {
+      "id": "NBC-GEN-008",
+      "title": "Minimum room widths (habitable 2.4 m, kitchen 1.8 m, bathroom 1.2 m)",
+      "source_clause": "NBC 2016 Part 3 — not automated by this pack version",
+      "check_type": "manual_review",
+      "message": "Room minimum clear widths are not yet checked automatically; verify on plan."
+    },
+    {
+      "id": "NBC-GEN-009",
+      "title": "Fire & life safety (NBC Part 4)",
+      "source_clause": "NBC 2016 Part 4 — specialist review",
+      "check_type": "manual_review",
+      "message": "Travel distance, exits, staircase widths, and fire NOC require fire-safety specialist review."
+    },
+    {
+      "id": "NBC-GEN-010",
+      "title": "Structural & seismic design (NBC Part 6 / IS 1893 / IS 13920)",
+      "source_clause": "NBC 2016 Part 6 — licensed structural engineer",
+      "check_type": "manual_review",
+      "message": "Structural sizing, seismic zone detailing, and foundations must be designed and certified by a structural engineer."
+    }
+  ]
+}

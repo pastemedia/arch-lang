@@ -15,8 +15,13 @@ import json
 import sys
 from typing import Any
 
+from . import __version__
+from .clash import detect_clashes
 from .cost import compute_quantities
+from .cost_scenarios import compare_cost_scenarios
 from .diagnostics import DiagnosticBag
+from .engineering import evaluate_engineering
+from .export_analytical import export_analytical_model
 from .geom2d import build_geometry
 from .ir import build_ir
 from .parser import parse_source
@@ -78,6 +83,42 @@ TOOLS: list[dict[str, Any]] = [
             "required": ["source"],
         },
     },
+    {
+        "name": "arch_clash",
+        "description": "Run multi-discipline conceptual clash detection across architecture, structure, plumbing, electrical, and furniture.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"source": {"type": "string"}},
+            "required": ["source"],
+        },
+    },
+    {
+        "name": "arch_engineer",
+        "description": "Run conceptual structural, tributary load-path, plumbing, electrical voltage-drop, daylight, and egress pre-checks.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"source": {"type": "string"}},
+            "required": ["source"],
+        },
+    },
+    {
+        "name": "arch_scenarios",
+        "description": "Compare CPWD/IS-1200 masonry material cost scenarios with wastage, labour, GST, and contingency.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"source": {"type": "string"}},
+            "required": ["source"],
+        },
+    },
+    {
+        "name": "arch_analytical",
+        "description": "Export a conceptual ETABS/OpenSees-ready centerline structural stick model JSON.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"source": {"type": "string"}},
+            "required": ["source"],
+        },
+    },
 ]
 
 
@@ -131,6 +172,42 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
         )
         return {"ok": True, "alternatives": [a.to_dict() for a in alts]}
 
+    if name == "arch_clash":
+        diags = DiagnosticBag()
+        doc = parse_source(args["source"], "model.arch", diags)
+        model = SemanticAnalyzer(doc, diags).analyze()
+        pgeoms = build_geometry(model, diags)
+        if not pgeoms or diags.has_errors():
+            return {"ok": False, "diagnostics": diags.to_list()}
+        return {"ok": True, "clash": detect_clashes(pgeoms[0], model)}
+
+    if name == "arch_engineer":
+        diags = DiagnosticBag()
+        doc = parse_source(args["source"], "model.arch", diags)
+        model = SemanticAnalyzer(doc, diags).analyze()
+        if diags.has_errors():
+            return {"ok": False, "diagnostics": diags.to_list()}
+        return {"ok": True, "engineering": evaluate_engineering(model)}
+
+    if name == "arch_scenarios":
+        diags = DiagnosticBag()
+        doc = parse_source(args["source"], "model.arch", diags)
+        model = SemanticAnalyzer(doc, diags).analyze()
+        pgeoms = build_geometry(model, diags)
+        if not pgeoms or diags.has_errors():
+            return {"ok": False, "diagnostics": diags.to_list()}
+        qrep = compute_quantities(model, pgeoms[0], diags)
+        return {"ok": True, "scenarios": compare_cost_scenarios(qrep)}
+
+    if name == "arch_analytical":
+        diags = DiagnosticBag()
+        doc = parse_source(args["source"], "model.arch", diags)
+        model = SemanticAnalyzer(doc, diags).analyze()
+        pgeoms = build_geometry(model, diags)
+        if not pgeoms or diags.has_errors():
+            return {"ok": False, "diagnostics": diags.to_list()}
+        return {"ok": True, "analytical": export_analytical_model(pgeoms[0], model)}
+
     raise ValueError(f"Unknown MCP tool: {name}")
 
 
@@ -145,7 +222,7 @@ def handle_rpc_request(req: dict[str, Any]) -> dict[str, Any] | None:
             "id": rid,
             "result": {
                 "protocolVersion": "2024-11-05",
-                "serverInfo": {"name": "archlang-mcp", "version": "0.3.0"},
+                "serverInfo": {"name": "archlang-mcp", "version": __version__},
                 "capabilities": {"tools": {}},
             },
         }

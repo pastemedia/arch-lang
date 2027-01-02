@@ -63,7 +63,7 @@ ENTITY_SCHEMA: dict[str, tuple[set[str], set[str], set[str]]] = {
     ),
     "footing": (
         {"origin", "size", "depth"},
-        {"origin", "size", "depth", "material", "label"},
+        {"origin", "size", "depth", "elevation", "material", "label"},
         set(),
     ),
     "water_tank": (
@@ -73,7 +73,7 @@ ENTITY_SCHEMA: dict[str, tuple[set[str], set[str], set[str]]] = {
     ),
     "plumbing_run": (
         {"start", "end", "diameter", "system"},
-        {"start", "end", "diameter", "system", "slope_pct", "material", "label"},
+        {"start", "end", "diameter", "system", "slope_pct", "elevation", "material", "label"},
         set(),
     ),
     "elec_panel": (
@@ -83,7 +83,7 @@ ENTITY_SCHEMA: dict[str, tuple[set[str], set[str], set[str]]] = {
     ),
     "elec_circuit": (
         {"load", "breaker", "phase"},
-        {"load", "breaker", "phase", "panel", "circuit_type", "label"},
+        {"load", "breaker", "phase", "panel", "circuit_type", "length", "label"},
         set(),
     ),
     "fire_device": (

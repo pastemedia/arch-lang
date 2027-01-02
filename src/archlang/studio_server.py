@@ -84,6 +84,24 @@ def create_studio_server(arch_file: Path, host: str = "127.0.0.1", port: int = 8
             if self.path == "/api/model":
                 self._send_json(200, _snapshot_payload(session))
                 return
+            if self.path == "/api/clash":
+                from .clash import detect_clashes
+                diags = DiagnosticBag()
+                doc = parse_source(session.source, session.filename, diags)
+                model = SemanticAnalyzer(doc, diags).analyze()
+                pgeoms = build_geometry(model, diags)
+                if not pgeoms:
+                    self._send_json(400, {"ok": False, "diagnostics": diags.to_list()})
+                    return
+                self._send_json(200, detect_clashes(pgeoms[0], model))
+                return
+            if self.path == "/api/engineer":
+                from .engineering import evaluate_engineering
+                diags = DiagnosticBag()
+                doc = parse_source(session.source, session.filename, diags)
+                model = SemanticAnalyzer(doc, diags).analyze()
+                self._send_json(200, evaluate_engineering(model))
+                return
             if self.path in ("/", "/index.html"):
                 diags = DiagnosticBag()
                 doc = parse_source(session.source, session.filename, diags)

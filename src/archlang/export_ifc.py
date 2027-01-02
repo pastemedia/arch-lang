@@ -143,6 +143,14 @@ def export_project_ifc(pgeom: ProjectGeom) -> str:
             s_id = sb.add(
                 f"IFCSLAB('{uuid_to_ifc_guid(s.uid)}',$,'{_esc(s.name)}',$,$,#{sl_place},#{prep},$,.FLOOR.)"
             )
+            sp_lb = sb.add("IFCPROPERTYSINGLEVALUE('LoadBearing',$,IFCBOOLEAN(.T.),$)")
+            sp_th = sb.add(f"IFCPROPERTYSINGLEVALUE('Thickness',$,IFCLENGTHMEASURE({s.thickness_mm:.3f}),$)")
+            s_pset = sb.add(
+                f"IFCPROPERTYSET('{uuid_to_ifc_guid(str(uuid.uuid5(uuid.UUID(s.uid), 'pset_slab')))}',$,'Pset_SlabCommon',$,(#{sp_lb},#{sp_th}))"
+            )
+            sb.add(
+                f"IFCRELDEFINESBYPROPERTIES('{uuid_to_ifc_guid(str(uuid.uuid5(uuid.UUID(s.uid), 'rel_pset_slab')))}',$,$,$,(#{s_id}),#{s_pset})"
+            )
             contained.append(s_id)
 
         # Columns -> IFCCOLUMN
@@ -273,6 +281,14 @@ def export_project_ifc(pgeom: ProjectGeom) -> str:
             )
             sb.add(
                 f"IFCRELDEFINESBYPROPERTIES('{uuid_to_ifc_guid(str(uuid.uuid5(uuid.UUID(w.uid), 'rel_qto')))}',$,$,$,(#{w_id}),#{qto})"
+            )
+            wp_ref = sb.add(f"IFCPROPERTYSINGLEVALUE('Reference',$,IFCLABEL('{_esc(w.name)}'),$)")
+            wp_lb = sb.add("IFCPROPERTYSINGLEVALUE('LoadBearing',$,IFCBOOLEAN(.T.),$)")
+            wp_pset = sb.add(
+                f"IFCPROPERTYSET('{uuid_to_ifc_guid(str(uuid.uuid5(uuid.UUID(w.uid), 'pset_wall')))}',$,'Pset_WallCommon',$,(#{wp_ref},#{wp_lb}))"
+            )
+            sb.add(
+                f"IFCRELDEFINESBYPROPERTIES('{uuid_to_ifc_guid(str(uuid.uuid5(uuid.UUID(w.uid), 'rel_pset_wall')))}',$,$,$,(#{w_id}),#{wp_pset})"
             )
             if w.material:
                 mat_id = sb.add(f"IFCMATERIAL('{_esc(w.material)}',$,$)")
