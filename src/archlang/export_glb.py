@@ -299,6 +299,108 @@ def export_project_glb(pgeom: ProjectGeom) -> bytes:
                 {"uid": r.uid, "kind": "room", "name": r.name, "level": lvl.name},
             )
 
+        # Structural columns
+        for c in lvl.columns:
+            ox, oy = c.origin_mm
+            sx, sy = c.size_mm
+            mb = _MeshBuilder()
+            mb.add_prism_box(
+                [(ox, oy), (ox + sx, oy), (ox + sx, oy + sy), (ox, oy + sy)],
+                lvl.elevation_mm,
+                lvl.elevation_mm + c.height_mm,
+            )
+            _commit_mesh(
+                f"{lvl.name}_col_{c.name}",
+                mb,
+                0,
+                {"uid": c.uid, "kind": "column", "name": c.name, "level": lvl.name},
+            )
+
+        # Structural beams
+        for b in lvl.beams:
+            coords = list(b.footprint.exterior.coords)[:4]
+            if len(coords) == 4:
+                mb = _MeshBuilder()
+                mb.add_prism_box(
+                    [(p[0], p[1]) for p in coords],
+                    lvl.elevation_mm + b.elevation_mm,
+                    lvl.elevation_mm + b.elevation_mm + b.depth_mm,
+                )
+                _commit_mesh(
+                    f"{lvl.name}_beam_{b.name}",
+                    mb,
+                    0,
+                    {"uid": b.uid, "kind": "beam", "name": b.name, "level": lvl.name},
+                )
+
+        # Roofs (flat slab or sloped gable/shed)
+        for rf in lvl.roofs:
+            minx, miny, maxx, maxy = rf.polygon.bounds
+            z0 = lvl.elevation_mm + rf.elevation_mm
+            z1 = z0 + rf.thickness_mm
+            mb = _MeshBuilder()
+            if rf.roof_type == "gable" and rf.slope_deg > 0.1:
+                half_span = (maxy - miny) / 2.0
+                ridge_z = z1 + half_span * math.tan(math.radians(min(rf.slope_deg, 60.0)))
+                mid_y = (miny + maxy) / 2.0
+                e0 = _to_gltf(minx, miny, z0)
+                e1 = _to_gltf(maxx, miny, z0)
+                e2 = _to_gltf(maxx, maxy, z0)
+                e3 = _to_gltf(minx, maxy, z0)
+                r0 = _to_gltf(minx, mid_y, ridge_z)
+                r1 = _to_gltf(maxx, mid_y, ridge_z)
+                mb.add_quad(e0, e1, r1, r0)
+                mb.add_quad(e2, e3, r0, r1)
+                mb.add_quad(e3, e2, e1, e0)
+            elif rf.roof_type == "shed" and rf.slope_deg > 0.1:
+                rise = (maxy - miny) * math.tan(math.radians(min(rf.slope_deg, 45.0)))
+                b0 = _to_gltf(minx, miny, z0)
+                b1 = _to_gltf(maxx, miny, z0)
+                b2 = _to_gltf(maxx, maxy, z0 + rise)
+                b3 = _to_gltf(minx, maxy, z0 + rise)
+                mb.add_quad(b0, b1, b2, b3)
+                mb.add_quad(b3, b2, b1, b0)
+            else:
+                mb.add_prism_box(
+                    [(minx, miny), (maxx, miny), (maxx, maxy), (minx, maxy)],
+                    z0,
+                    z1,
+                )
+            _commit_mesh(
+                f"{lvl.name}_roof_{rf.name}",
+                mb,
+                0,
+                {"uid": rf.uid, "kind": "roof", "name": rf.name, "roof_type": rf.roof_type},
+            )
+
+        # Stepped 3D stair flights
+        for st in lvl.stairs:
+            mb = _MeshBuilder()
+            ox, oy = st.origin_mm
+            rad = math.radians(st.rotation_deg)
+            ux, uy = math.cos(rad), math.sin(rad)
+            nx, ny = -uy, ux
+            step_run = st.run_mm / max(1, st.steps)
+            step_rise = st.rise_mm / max(1, st.steps)
+            for k in range(st.steps):
+                d0 = k * step_run
+                d1 = (k + 1) * step_run
+                p0 = (ox + ux * d0, oy + uy * d0)
+                p1 = (ox + ux * d1, oy + uy * d1)
+                p2 = (p1[0] + nx * st.width_mm, p1[1] + ny * st.width_mm)
+                p3 = (p0[0] + nx * st.width_mm, p0[1] + ny * st.width_mm)
+                mb.add_prism_box(
+                    [p0, p1, p2, p3],
+                    lvl.elevation_mm + k * step_rise,
+                    lvl.elevation_mm + (k + 1) * step_rise,
+                )
+            _commit_mesh(
+                f"{lvl.name}_stair_{st.name}",
+                mb,
+                2,
+                {"uid": st.uid, "kind": "stair", "name": st.name, "steps": st.steps},
+            )
+
         # Furniture boxes
         for f in lvl.furniture:
             ox, oy = f.origin_mm
@@ -316,11 +418,13 @@ def export_project_glb(pgeom: ProjectGeom) -> bytes:
                 {"uid": f.uid, "kind": "furniture", "name": f.name, "asset": f.asset},
             )
 
+    from . import __version__
+
     _pad4()
     gltf_doc: dict[str, Any] = {
         "asset": {
             "version": "2.0",
-            "generator": "ArchLang v0.1.0",
+            "generator": f"ArchLang v{__version__}",
         },
         "scene": 0,
         "scenes": [{"name": pgeom.project_name, "nodes": list(range(len(nodes)))}],

@@ -368,6 +368,34 @@ def solve_layout(
     if not nonoverlap_added:
         cp.AddNoOverlap2D(x_intervals, y_intervals)
 
+    # Hard no-island connectivity constraint inside CP-SAT (every space shares >= 1 cell edge with another)
+    space_uids = [sp.uid for sp in spaces if sp.uid in vars_by_uid]
+    if len(space_uids) >= 2:
+        for i, ua in enumerate(space_uids):
+            va = vars_by_uid[ua]
+            touch_vars: list[Any] = []
+            for j, ub in enumerate(space_uids):
+                if i == j:
+                    continue
+                vb = vars_by_uid[ub]
+                tv = cp.NewBoolVar(f"touch_{i}_{j}")
+                sides = [cp.NewBoolVar(f"ts_{i}_{j}_{k}") for k in range(4)]
+                cp.AddBoolOr(sides).OnlyEnforceIf(tv)
+                cp.Add(va[0] + va[2] == vb[0]).OnlyEnforceIf(sides[0])
+                cp.Add(va[1] + va[3] - vb[1] >= 1).OnlyEnforceIf(sides[0])
+                cp.Add(vb[1] + vb[3] - va[1] >= 1).OnlyEnforceIf(sides[0])
+                cp.Add(vb[0] + vb[2] == va[0]).OnlyEnforceIf(sides[1])
+                cp.Add(va[1] + va[3] - vb[1] >= 1).OnlyEnforceIf(sides[1])
+                cp.Add(vb[1] + vb[3] - va[1] >= 1).OnlyEnforceIf(sides[1])
+                cp.Add(va[1] + va[3] == vb[1]).OnlyEnforceIf(sides[2])
+                cp.Add(va[0] + va[2] - vb[0] >= 1).OnlyEnforceIf(sides[2])
+                cp.Add(vb[0] + vb[2] - va[0] >= 1).OnlyEnforceIf(sides[2])
+                cp.Add(vb[1] + vb[3] == va[1]).OnlyEnforceIf(sides[3])
+                cp.Add(va[0] + va[2] - vb[0] >= 1).OnlyEnforceIf(sides[3])
+                cp.Add(vb[0] + vb[2] - va[0] >= 1).OnlyEnforceIf(sides[3])
+                touch_vars.append(tv)
+            cp.AddBoolOr(touch_vars)
+
     if obj_terms:
         cp.Minimize(sum(obj_terms))
 

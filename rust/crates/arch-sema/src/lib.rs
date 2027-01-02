@@ -73,6 +73,24 @@ pub fn analyze(doc: &Document, diags: &mut Vec<Diagnostic>) -> CheckedModel {
     }
 }
 
+fn required_keys(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "project" => &["units"],
+        "site" => &["boundary"],
+        "level" => &["elevation", "height"],
+        "wall" => &["start", "end", "thickness", "height"],
+        "door" => &["offset", "width", "height"],
+        "window" => &["offset", "width", "height", "sill"],
+        "slab" => &["boundary", "thickness"],
+        "column" => &["origin", "size", "height"],
+        "beam" => &["start", "end", "width", "depth"],
+        "roof" => &["boundary", "thickness"],
+        "stair" => &["origin", "width", "rise", "run", "steps"],
+        "material" => &["name"],
+        _ => &[],
+    }
+}
+
 fn check_entity(e: &EntityDecl, prefix: &str, all_paths: &mut Vec<String>, diags: &mut Vec<Diagnostic>) {
     if !known_entity(&e.kind) {
         diags.push(Diagnostic::error("E1004", format!("Unknown entity type '{}'", e.kind), Some(e.span.clone())));
@@ -82,6 +100,7 @@ fn check_entity(e: &EntityDecl, prefix: &str, all_paths: &mut Vec<String>, diags
     all_paths.push(qpath.clone());
 
     let mut seen_children: HashSet<String> = HashSet::new();
+    let mut seen_props: HashSet<String> = HashSet::new();
     let allowed = allowed_children(&e.kind);
 
     let mut wall_len_mm: Option<f64> = None;
@@ -92,6 +111,7 @@ fn check_entity(e: &EntityDecl, prefix: &str, all_paths: &mut Vec<String>, diags
     for m in &e.members {
         match m {
             Member::Property { key, value, span, .. } => {
+                seen_props.insert(key.clone());
                 if is_length_prop(key) {
                     match value {
                         Expr::Quantity(n, u, _) => match Quantity::from_literal(n, u) {
@@ -194,6 +214,16 @@ fn check_entity(e: &EntityDecl, prefix: &str, all_paths: &mut Vec<String>, diags
                     }
                 }
             }
+        }
+    }
+
+    for rk in required_keys(&e.kind) {
+        if !seen_props.contains(*rk) {
+            diags.push(Diagnostic::error(
+                "E1004",
+                format!("Missing required property '{}' on {} '{}'", rk, e.kind, e.name),
+                Some(e.span.clone()),
+            ));
         }
     }
 }

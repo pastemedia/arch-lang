@@ -325,14 +325,19 @@ def export_level_svg(
         f'    <text x="8" y="{tb_y + 7.0:.2f}" class="tb-title">{html.escape(heading)}</text>'
     )
     total_area = sum(r.area_m2 for r in level.rooms)
+    n_doors = sum(1 for w in level.walls for o in w.openings if o.kind == "door")
+    n_windows = sum(1 for w in level.walls for o in w.openings if o.kind == "window")
     lines.append(
         f'    <text x="8" y="{tb_y + 12.0:.2f}" class="tb-meta">'
-        f"Scale 1:{int(scale_denom)}  |  Level Elevation: {level.elevation_mm:.0f} mm  |  "
-        f"Height: {level.height_mm:.0f} mm  |  Net Room Area: {total_area:.2f} m²</text>"
+        f"Scale 1:{int(scale_denom)}  |  Elev: {level.elevation_mm:.0f} mm  |  "
+        f"H: {level.height_mm:.0f} mm  |  Net Area: {total_area:.2f} m²  |  "
+        f"Schedule: {n_doors}D, {n_windows}W</text>"
     )
+    from . import __version__
+
     lines.append(
         f'    <text x="8" y="{tb_y + 16.5:.2f}" class="tb-meta">'
-        f"ArchLang v0.1 Deterministic Plan Export — Conceptual geometry only; verify with licensed architect/engineer.</text>"
+        f"ArchLang v{__version__} Deterministic Plan Export — Conceptual geometry only; verify with licensed architect/engineer.</text>"
     )
 
     # 100 mm calibration bar

@@ -94,13 +94,16 @@ def create_studio_server(arch_file: Path, host: str = "127.0.0.1", port: int = 8
                 rrep = evaluate_rule_pack(pg)
                 html_str = export_studio_html(pg, ir, qrep, rrep, diags, session.source)
                 live_bar = """
-<div id="live-patch-bar" style="position:fixed;bottom:0;left:0;right:0;background:#0f172a;color:#e2e8f0;padding:8px 14px;display:flex;gap:8px;align-items:center;font:12px system-ui,sans-serif;border-top:1px solid #334155;z-index:9999;">
+<div id="live-patch-bar" style="position:fixed;bottom:0;left:0;right:0;background:#0f172a;color:#e2e8f0;padding:8px 14px;display:flex;gap:8px;align-items:center;font:12px system-ui,sans-serif;border-top:1px solid #334155;z-index:9999;flex-wrap:wrap;">
   <strong>Live Edit</strong>
   <span id="lp-rev" style="color:#94a3b8;">rev: ...</span>
-  <input id="lp-target" placeholder="target (e.g. ground.W01.D01)" style="width:190px;padding:4px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:4px;"/>
-  <input id="lp-key" placeholder="key (e.g. width)" style="width:100px;padding:4px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:4px;"/>
-  <input id="lp-num" placeholder="number" style="width:80px;padding:4px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:4px;"/>
-  <input id="lp-unit" value="mm" style="width:52px;padding:4px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:4px;"/>
+  <select id="lp-pick" onchange="lpPick()" style="max-width:200px;padding:4px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:4px;">
+    <option value="">Pick element...</option>
+  </select>
+  <input id="lp-target" placeholder="target (e.g. ground.W01.D01)" style="width:180px;padding:4px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:4px;"/>
+  <input id="lp-key" placeholder="key (e.g. width)" style="width:95px;padding:4px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:4px;"/>
+  <input id="lp-num" placeholder="number" style="width:75px;padding:4px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:4px;"/>
+  <input id="lp-unit" value="mm" style="width:48px;padding:4px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:4px;"/>
   <button onclick="lpRun('preview')" style="padding:4px 10px;background:#334155;color:#fff;border:none;border-radius:4px;cursor:pointer;">Preview</button>
   <button onclick="lpRun('apply')" style="padding:4px 10px;background:#0284c7;color:#fff;border:none;border-radius:4px;cursor:pointer;">Apply</button>
   <button onclick="lpUndo()" style="padding:4px 10px;background:#475569;color:#fff;border:none;border-radius:4px;cursor:pointer;">Undo</button>
@@ -112,6 +115,24 @@ async function lpSync(){
   const r = await fetch('/api/model'); const m = await r.json();
   LP_REV = m.revision_id;
   document.getElementById('lp-rev').textContent = 'rev: ' + LP_REV;
+  const sel = document.getElementById('lp-pick');
+  sel.innerHTML = '<option value="">Pick element...</option>';
+  for (const line of (m.quantities?.lines || [])) {
+    if (line.category === 'door' || line.category === 'window' || line.category === 'wall') {
+      const opt = document.createElement('option');
+      const target = line.level + '.' + line.name;
+      opt.value = JSON.stringify({target, key: line.category === 'wall' ? 'height' : 'width'});
+      opt.textContent = '[' + line.category + '] ' + target;
+      sel.appendChild(opt);
+    }
+  }
+}
+function lpPick(){
+  const v = document.getElementById('lp-pick').value;
+  if (!v) return;
+  const obj = JSON.parse(v);
+  document.getElementById('lp-target').value = obj.target;
+  document.getElementById('lp-key').value = obj.key;
 }
 async function lpRun(mode){
   const patch = {schema:'archpatch/0.1', base_revision:LP_REV, ops:[{

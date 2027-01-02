@@ -53,6 +53,17 @@ class TestIndustryLeadingFeatures(unittest.TestCase):
         svg = export_level_svg(pg, lvl)
         self.assertIn("13200 mm", svg)
         self.assertIn('stroke-dasharray="2.5,1.5"', svg)
+        self.assertIn("Schedule: 1D, 1W", svg)
+
+        from archlang.export_glb import export_project_glb
+        import struct
+
+        glb = export_project_glb(pg)
+        json_len, _ = struct.unpack_from("<II", glb, 12)
+        gltf = json.loads(glb[20 : 20 + json_len].decode("utf-8"))
+        kinds = {n.get("extras", {}).get("kind") for n in gltf.get("nodes", [])}
+        for k in ("wall", "room", "column", "beam", "roof", "stair"):
+            self.assertIn(k, kinds, f"Missing GLB node kind: {k}")
 
     def test_steep_stair_emits_nbc_comfort_warning(self) -> None:
         src = """@version 0.3;
